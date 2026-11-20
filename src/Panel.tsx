@@ -317,7 +317,7 @@ export const Panel: FC = () => {
 
   /** A rendered fetch reveals its visible tab; any other fetch opens its page like a saved row. */
   const openActivity = (entry: WebAgentActivity, e: React.MouseEvent): void => {
-    if (entry.instanceId && snap.tabs[entry.instanceId]) {
+    if (entry.instanceId && snap.tabs[entry.instanceId] && !(api.ui.hasModKey(e) || e.button === 1)) {
       api.workspace.openMainTab({ instanceId: entry.instanceId })
       return
     }
