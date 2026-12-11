@@ -23,7 +23,7 @@
   "auto.1a02f6494874": "Letzte 3 Jahre",
   "auto.271a389c22c7": "Bing",
   "auto.28fabba4c4dc": "Heute Nachmittag",
-  "auto.29423e2bbd96": "Inkognito speichert keinen Verlauf.",
+  "auto.29423e2bbd96": "Private Tabs speichern nichts: keinen Verlauf, keine Cookies, keine Website-Daten. Alles wird vergessen, sobald der letzte private Tab geschlossen ist.",
   "auto.2a37335eebda": "Herz",
   "auto.2b681c0a24ba": "Google",
   "auto.2e5ec502b910": "In der Profilauswahl anzeigen",
@@ -299,5 +299,6 @@
   "surfing.history.deleteGroup": "Diese Einträge löschen",
   "surfing.history.deleteGroupTitle": "„{{p0}}“ löschen?",
   "surfing.history.deleteGroupMessage": "Dadurch werden {{p0}} Einträge aus dem Browserverlauf entfernt.",
-  "surfing.history.deleteGroupMessageOne": "Dadurch wird 1 Eintrag aus dem Browserverlauf entfernt."
+  "surfing.history.deleteGroupMessageOne": "Dadurch wird 1 Eintrag aus dem Browserverlauf entfernt.",
+  "surfing.private.tabTitle": "Privater Tab"
 }

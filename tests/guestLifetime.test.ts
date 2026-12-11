@@ -44,8 +44,8 @@ function fixture() {
     binding.onReady({ type: 'ready', guestId, url: URL, audible })
     return binding
   }
-  const replace = () => {
-    store.restoreTab(TAB, { url: URL, title: 'Replacement', profileId: INCOGNITO_PROFILE_ID })
+  const replace = (profileId = INCOGNITO_PROFILE_ID) => {
+    store.restoreTab(TAB, { url: URL, title: 'Replacement', profileId })
     return ready(NEW_GUEST)
   }
   return { ...mock, store, execute, close, navigate, ready, replace }
@@ -230,11 +230,14 @@ describe('browser guest ownership', () => {
 
   it('does not remove a replacement guest when a held browser inventory returns', async () => {
     const { api, store, ready, replace, navigate } = fixture()
+    await store.loadConfig()
+    const research = store.addProfile('Research')
+    await store.flushProfiles()
     ready()
     const inventory = held({ ok: true as const, data: { guests: [{ guestId: OLD_GUEST, url: URL, title: 'Old' }] } })
     vi.spyOn(api.drivers.browser, 'list').mockReturnValue(inventory.promise)
     const listing = store.listBrowserTabs()
-    replace()
+    replace(research)
     inventory.resolve({ ok: true, data: { guests: [{ guestId: OLD_GUEST, url: URL, title: 'Old' }] } })
 
     expect(await listing).toEqual({ ok: true, data: { tabs: [{ instanceId: TAB, url: URL, title: 'Replacement' }] } })
@@ -429,6 +432,8 @@ describe('browser guest ownership', () => {
     const { api, store, execute, close, ready } = fixture()
     const clearData = vi.spyOn(api.drivers.browser, 'clearData').mockResolvedValue({ ok: true })
     await store.loadConfig()
+    await vi.waitFor(() => expect(clearData).toHaveBeenCalledWith('web-incognito'))
+    clearData.mockClear()
     const profileId = store.addProfile('Research')
     await store.flushProfiles()
     store.restoreTab(TAB, { url: URL, title: 'Research', profileId })

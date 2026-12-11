@@ -23,7 +23,7 @@
   "auto.1a02f6494874": "过去 3 年",
   "auto.271a389c22c7": "必应",
   "auto.28fabba4c4dc": "今天下午",
-  "auto.29423e2bbd96": "隐身模式不会保留历史。",
+  "auto.29423e2bbd96": "隐私标签页不保存任何内容：没有历史记录、Cookie 或网站数据。关闭最后一个隐私标签页后，一切都会被清除。",
   "auto.2a37335eebda": "心",
   "auto.2b681c0a24ba": "Google",
   "auto.2e5ec502b910": "在切换器中显示",
@@ -299,5 +299,6 @@
   "surfing.history.deleteGroup": "删除这些条目",
   "surfing.history.deleteGroupTitle": "删除“{{p0}}”？",
   "surfing.history.deleteGroupMessage": "这将从浏览历史记录中删除 {{p0}} 个条目。",
-  "surfing.history.deleteGroupMessageOne": "这将从浏览历史记录中删除 1 个条目。"
+  "surfing.history.deleteGroupMessageOne": "这将从浏览历史记录中删除 1 个条目。",
+  "surfing.private.tabTitle": "隐私标签页"
 }

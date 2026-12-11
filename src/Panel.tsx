@@ -222,8 +222,8 @@ const ListPane: FC<{ children: ReactNode }> = ({ children }) => (
 
 /**
  * The profile menu shared by the sidebar switcher and the page toolbar's round
- * profile switch: profiles, a separator, New private tab and Edit profile, which
- * opens the shown profile's settings page.
+ * profile switch: profiles, a separator, Edit profile (the shown profile's settings
+ * page) and New private tab.
  */
 export function profileMenuItems({ profiles, shown, isPrivate, onSelect, onPrivate }: {
   profiles: WebProfile[]
@@ -243,19 +243,19 @@ export function profileMenuItems({ profiles, shown, isPrivate, onSelect, onPriva
     })),
     { type: 'separator' as const },
     {
+      id: 'edit-profile',
+      label: uiText('surfing.profile.edit'),
+      icon: <PencilIcon />,
+      enabled: Boolean(shown),
+      onSelect: () => { if (shown) openProfileSettings(shown.id) }
+    },
+    {
       id: 'private',
       label: uiText('auto.b44a40a69a18'),
       type: 'radio' as const,
       checked: isPrivate,
       icon: <IncognitoIcon />,
       onSelect: onPrivate
-    },
-    {
-      id: 'edit-profile',
-      label: uiText('surfing.profile.edit'),
-      icon: <PencilIcon />,
-      enabled: Boolean(shown),
-      onSelect: () => { if (shown) openProfileSettings(shown.id) }
     }
   ]
 }
@@ -865,7 +865,7 @@ export const Panel: FC = () => {
     if (choice === 'clear') await getStore()?.clearHistory(activeId)
   }
 
-  const historyGroups = listKind === 'timeline' && !activeProfile?.private ? groupHistory(snap.history) : []
+  const historyGroups = listKind === 'timeline' && !shownProfile?.private ? groupHistory(snap.history) : []
   const anyGroupOpen = historyGroups.some((group) => !collapsedGroups.has(group.key))
   const activityGroups = listKind === 'assistant' ? groupHistory(snap.agentActivity) : []
   const anyActivityOpen = activityGroups.some((group) => !collapsedActivity.has(group.key))
@@ -980,7 +980,7 @@ export const Panel: FC = () => {
 
       {listKind === 'timeline' && (
         <ListPane>
-          {activeProfile?.private ? (
+          {shownProfile?.private ? (
             <div className="web-empty">{uiText('auto.29423e2bbd96')}</div>
           ) : snap.history.length === 0 ? (
             <div className="web-empty">{uiText('auto.933f417e014a')}</div>

@@ -23,7 +23,7 @@
   "auto.1a02f6494874": "3 dernières années",
   "auto.271a389c22c7": "Bing",
   "auto.28fabba4c4dc": "Cet après-midi",
-  "auto.29423e2bbd96": "Incognito ne conserve pas l'historique.",
+  "auto.29423e2bbd96": "Les onglets privés ne conservent rien : ni historique, ni cookies, ni données de site. Tout est oublié à la fermeture du dernier onglet privé.",
   "auto.2a37335eebda": "Cœur",
   "auto.2b681c0a24ba": "Google",
   "auto.2e5ec502b910": "Afficher dans le sélecteur",
@@ -299,5 +299,6 @@
   "surfing.history.deleteGroup": "Supprimer ces entrées",
   "surfing.history.deleteGroupTitle": "Supprimer « {{p0}} » ?",
   "surfing.history.deleteGroupMessage": "Cela supprime {{p0}} entrées de l’historique de navigation.",
-  "surfing.history.deleteGroupMessageOne": "Cela supprime 1 entrée de l’historique de navigation."
+  "surfing.history.deleteGroupMessageOne": "Cela supprime 1 entrée de l’historique de navigation.",
+  "surfing.private.tabTitle": "Onglet privé"
 }

@@ -177,7 +177,7 @@ describe('web plugin', () => {
     const openMenu = vi.spyOn(api.ui, 'openMenu').mockResolvedValue(null)
     fireEvent.click(profile)
     const items = openMenu.mock.calls.at(-1)![0]
-    expect(items.map((item) => item.id ?? item.type)).toEqual(['default', second, 'separator', 'private', 'edit-profile'])
+    expect(items.map((item) => item.id ?? item.type)).toEqual(['default', second, 'separator', 'edit-profile', 'private'])
     await act(async () => { items.find((item) => item.id === second)!.onSelect!({ newTab: false }) })
     expect(store.getTab(instanceId)).toMatchObject({ profileId: second, url: 'https://example.com' })
     cleanup()
@@ -332,7 +332,7 @@ describe('web plugin', () => {
     dispose()
   })
 
-  it('ends the profile menu with an undescribed private tab and Edit profile, which opens that profile in Settings', async () => {
+  it('ends the profile menu with Edit profile, which opens that profile in Settings, above an undescribed private tab', async () => {
     const { api, menus } = createMockValleyApi()
     const dispose = register(api)
     await tick()
@@ -340,14 +340,79 @@ describe('web plugin', () => {
     render(React.createElement(call.find(([id]) => id === 'surfing.panel')![1]))
     fireEvent.click(document.querySelector('.web-profile-btn')!)
     const menu = menus.at(-1)!
-    expect(menu.slice(-2).map((entry) => [entry.id, entry.label, entry.description])).toEqual([['private', 'New private tab', undefined], ['edit-profile', 'Edit profile', undefined]])
-    act(() => { menu.at(-1)!.onSelect?.({ newTab: false }) })
+    expect(menu.slice(-2).map((entry) => [entry.id, entry.label, entry.description])).toEqual([['edit-profile', 'Edit profile', undefined], ['private', 'New private tab', undefined]])
+    act(() => { menu.at(-2)!.onSelect?.({ newTab: false }) })
     expect(api.workspace.openOwnSettings).toHaveBeenCalledWith('profiles')
     cleanup()
     render(React.createElement(call.find(([id]) => id === 'surfing.settings')![1], { section: 'profiles' }))
     expect(screen.getByRole('button', { name: 'Back to Profiles' })).toBeTruthy()
     cleanup()
     dispose()
+  })
+
+  it('keeps nothing from a private tab: no Timeline while it has focus, a fixed tab title, and a cleared session once the last one closes', async () => {
+    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    vi.spyOn(api.drivers.browser, 'bindPartition').mockResolvedValue({ ok: true })
+    const clear = vi.spyOn(api.drivers.browser, 'clearData').mockResolvedValue({ ok: true })
+    const dispose = register(api)
+    await tick()
+    await waitFor(() => expect(clear).toHaveBeenCalledWith('web-incognito'))
+    clear.mockClear()
+    const store = getStore()!
+    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
+    render(React.createElement(call.find(([id]) => id === 'surfing.panel')![1]))
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
+    expect(document.body.textContent).not.toContain('Private tabs keep nothing')
+    let first = '', second = ''
+    act(() => { first = store.openTab('', INCOGNITO_PROFILE_ID); second = store.openTab('', INCOGNITO_PROFILE_ID) })
+    act(() => { publishWebContext({ instanceId: first, url: 'https://private.example.test/', title: 'Secret' }) })
+    expect(document.body.textContent).toContain('Private tabs keep nothing: no history, cookies or site data.')
+    act(() => { store.setTitle(first, 'Secret search') })
+    expect(api.workspace.setMainTabTitle).toHaveBeenLastCalledWith('Private tab', first)
+    act(() => { clearWebContext(first); store.closeTab(first) })
+    await act(tick)
+    expect(clear).not.toHaveBeenCalled()
+    act(() => { store.closeTab(second) })
+    await waitFor(() => expect(clear).toHaveBeenCalledWith('web-incognito'))
+    cleanup()
+    dispose()
+  })
+
+  it('never shows the previous profile’s lists while the next profile loads', async () => {
+    const { api } = createMockValleyApi()
+    const store = createStore(api)
+    await store.loadConfig()
+    await store.toggleFavorite('default', { url: 'https://forest.example.test/', title: 'Forest', ts: 1 })
+    const fungi = store.addProfile('Fungi')
+    await store.flushProfiles()
+    expect(store.getSnapshot().favorites.map((page) => page.title)).toEqual(['Forest'])
+    const original = api.backend.call.bind(api.backend)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    vi.spyOn(api.backend, 'call').mockImplementation(async (method: string, payload?: unknown) => {
+      if (method === 'data.saved.list') await gate
+      return original(method, payload as never)
+    })
+    store.setActiveProfile(fungi)
+    expect(store.getSnapshot().favorites).toEqual([])
+    release()
+    await waitFor(() => expect(store.getSnapshot().activeProfileId).toBe(fungi))
+    store.setActiveProfile('default')
+    expect(store.getSnapshot().favorites.map((page) => page.title)).toEqual(['Forest'])
+    await store.dispose()
+  })
+
+  it('applies a Settings profile edit made while the profiles reload instead of throwing it away', async () => {
+    const { api } = createMockValleyApi()
+    const store = createStore(api)
+    await store.loadConfig()
+    const reloading = store.loadConfig()
+    expect(() => store.setProfileAdblockSetting('default', 'adblockFrequency', 30)).not.toThrow()
+    expect(() => store.renameProfile('default', 'Personal')).not.toThrow()
+    await reloading
+    await waitFor(() => expect(store.getSnapshot().profiles[0]).toMatchObject({ name: 'Personal', adblockFrequency: 30 }))
+    expect(store.getSnapshot().profileError).toBeUndefined()
+    await store.dispose()
   })
 
   it('forwards web-navigator new-tab intent to workspace placement', async () => {

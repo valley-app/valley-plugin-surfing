@@ -23,7 +23,7 @@
   "auto.1a02f6494874": "últimos 3 años",
   "auto.271a389c22c7": "Bing",
   "auto.28fabba4c4dc": "Esta tarde",
-  "auto.29423e2bbd96": "Incógnito no guarda historial.",
+  "auto.29423e2bbd96": "Las pestañas privadas no guardan nada: ni historial, ni cookies, ni datos de sitios. Todo se olvida al cerrar la última pestaña privada.",
   "auto.2a37335eebda": "Corazón",
   "auto.2b681c0a24ba": "Google",
   "auto.2e5ec502b910": "Mostrar en el selector",
@@ -299,5 +299,6 @@
   "surfing.history.deleteGroup": "Eliminar estas entradas",
   "surfing.history.deleteGroupTitle": "¿Eliminar «{{p0}}»?",
   "surfing.history.deleteGroupMessage": "Esto elimina {{p0}} entradas del historial de navegación.",
-  "surfing.history.deleteGroupMessageOne": "Esto elimina 1 entrada del historial de navegación."
+  "surfing.history.deleteGroupMessageOne": "Esto elimina 1 entrada del historial de navegación.",
+  "surfing.private.tabTitle": "Pestaña privada"
 }

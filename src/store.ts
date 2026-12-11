@@ -415,7 +415,11 @@ export class WebStore {
   loadConfig(): Promise<void> {
     if (this.disposed) return Promise.resolve()
     if (this.profileLoad) return this.profileLoad
-    if (!this.activityLoaded) { this.activityLoaded = true; void this.loadAgentActivity().catch((error: unknown) => console.error(error)) }
+    if (!this.activityLoaded) {
+      this.activityLoaded = true
+      void this.loadAgentActivity().catch((error: unknown) => console.error(error))
+      if (!Object.values(this.snap.tabs).some((tab) => tab.profileId === INCOGNITO_PROFILE_ID)) this.wipePrivateSession()
+    }
     const loading = this.trackGuestWork(this.readConfig()).finally(() => { if (this.profileLoad === loading) this.profileLoad = undefined })
     this.profileLoad = loading
     return loading
@@ -645,20 +649,37 @@ export class WebStore {
   }
 
   setProfileAdblockSetting<K extends 'adblockEnabled' | 'adblockRules' | 'adblockFrequency'>(id: string, key: K, value: WebProfile[K]): void {
-    if (this.snap.profiles.some(profile => profile.id === id)) void this.patchProfileSettings(id, { [key]: value })
+    if (this.snap.profiles.some(profile => profile.id === id)) this.editProfile(id, { [key]: value })
   }
 
   renameProfile(id: string, name: string): void {
-    if (id !== INCOGNITO_PROFILE_ID) void this.patchProfileSettings(id, { name })
+    if (id !== INCOGNITO_PROFILE_ID) this.editProfile(id, { name })
   }
 
   setProfileIcon(id: string, icon: string): void {
-    if (id !== INCOGNITO_PROFILE_ID) void this.patchProfileSettings(id, { icon })
+    if (id !== INCOGNITO_PROFILE_ID) this.editProfile(id, { icon })
   }
 
   setProfileHidden(id: string, hidden: boolean): void {
     if (id === INCOGNITO_PROFILE_ID || hidden && !canHideProfile(this.snap.profiles, id)) return
-    void this.patchProfileSettings(id, { hidden })
+    this.editProfile(id, { hidden })
+  }
+
+  /** A Settings edit made while the profiles reload waits for that reload instead of being
+   *  dropped; a refusal shows in Settings with its Reload action, never as an uncaught error. */
+  private editProfile(id: string, patch: Parameters<WebStore['patchProfileSettings']>[1]): void {
+    const fail = (error: unknown): void => {
+      if (!this.disposed) this.setSnap({ profileError: this.snap.profileError ?? (error instanceof Error ? error.message : String(error)) })
+    }
+    if (this.profileLoad) {
+      void this.profileLoad.then(() => this.patchProfileSettings(id, patch)).catch(fail)
+      return
+    }
+    try {
+      void this.patchProfileSettings(id, patch).catch(fail)
+    } catch (error) {
+      fail(error)
+    }
   }
 
   async deleteProfile(id: string): Promise<void> {
@@ -712,7 +733,8 @@ export class WebStore {
 
   setActiveProfile(id: string): void {
     if (!this.snap.profiles.some((p) => p.id === id)) return
-    this.setSnap({ activeProfileId: id })
+    // Show the new profile's cached lists (or none yet) at once, never the previous profile's.
+    this.setSnap({ activeProfileId: id, ...this.listSnapshot(id) })
     void this.api.settings.set('activeProfileId', id)
     void this.refreshActiveLists()
   }
@@ -1231,7 +1253,7 @@ export class WebStore {
     run: (guestId: string) => Promise<T>,
     read = false
   ): Promise<T> {
-    const guestId = this.browserGuests.get(instanceId)
+    const guestId = this.isPrivate(this.snap.tabs[instanceId]?.profileId ?? '') ? undefined : this.browserGuests.get(instanceId)
     const owner = this.guestLifetimes.get(instanceId)
     const view = this.views.get(instanceId), revision = view?.revision
     if (!guestId || !owner?.active()) {
@@ -1253,7 +1275,7 @@ export class WebStore {
     }
     const tabs = [...this.browserGuests.keys()].flatMap((instanceId) => {
       const tab = this.snap.tabs[instanceId]
-      return tab ? [{ instanceId, url: tab.url, title: tab.title }] : []
+      return tab && !this.isPrivate(tab.profileId) ? [{ instanceId, url: tab.url, title: tab.title }] : []
     })
     return { ok: true, data: { tabs } }
   }
@@ -1363,6 +1385,7 @@ export class WebStore {
   }
 
   closeTab(id: string): void {
+    const wasPrivate = this.snap.tabs[id]?.profileId === INCOGNITO_PROFILE_ID
     const visit = this.tabVisits.get(id)
     if (visit) this.flushVisit(visit.id)
     this.tabVisits.delete(id)
@@ -1373,6 +1396,14 @@ export class WebStore {
       this.persistTabs()
     }
     this.disposeView(id)
+    if (wasPrivate && !Object.values(this.snap.tabs).some((tab) => tab.profileId === INCOGNITO_PROFILE_ID)) this.wipePrivateSession()
+  }
+
+  /** Forget everything the private session gathered — cookies, cache, site storage and its
+   *  session-only lists — once its last tab closes, so the next private tab starts empty. */
+  private wipePrivateSession(): void {
+    for (const cache of [this.favCache, this.readingCache, this.histCache, this.favFolders, this.readingFolders]) cache.delete(INCOGNITO_PROFILE_ID)
+    void this.clearBrowserData(INCOGNITO_PROFILE_ID).catch(() => {})
   }
 
   // ── Guest controls (from the page toolbar) ────────────────────────────────
@@ -1445,7 +1476,8 @@ export class WebStore {
   private updateWorkspaceTabTitle(id: string): void {
     const t = this.snap.tabs[id]
     if (!t) return
-    const label = t.title || hostOf(t.url) || 'New tab'
+    // Valley saves workspace tab titles to disk: a private tab only ever reports a fixed label.
+    const label = this.isPrivate(t.profileId) ? uiText('surfing.private.tabTitle') : t.title || hostOf(t.url) || 'New tab'
     try {
       if (id === '__single') this.api.workspace.setMainTabTitle(label)
       else this.api.workspace.setMainTabTitle(label, id)

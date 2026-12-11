@@ -8,7 +8,7 @@ Surfing is an embedded browser: websites open as workspace tabs with isolated pr
 
 ### Website toolbar and metadata
 
-- The website toolbar (11 Dec) reserves the host navigation area, then orders Reload, Website URL and a round profile switch showing only the profile mark (its menu lists the profiles, New private tab and Edit profile, and moves the tab to the chosen profile), then the host actions menu. There is no Star button: the ⋯ menu starts with Add to/Remove from Favorites and Add page to Reading list.
+- The website toolbar (11 Dec) reserves the host navigation area, then orders Reload, Website URL and a round profile switch showing only the profile mark (its menu lists the profiles, Edit profile and New private tab, and moves the tab to the chosen profile), then the host actions menu. There is no Star button: the ⋯ menu starts with Add to/Remove from Favorites and Add page to Reading list.
 - A tab opened without a Surfing instance id (New Tab's Surfing link) runs as `__single`; its label goes to the host with `setMainTabTitle(label)` and no instance id, never `'__single'`, or the tab keeps the plugin name (11 Dec).
 - A website tab shows the site's favicon as its tab icon (11 Dec): the backend fetches the page's declared icon, else `/favicon.ico`, and the page redraws it as a 32px PNG `data:` URI for `visual.src` (SDK 8.18). Private tabs keep the profile icon.
 - Valley Bookmarks and every Surfing Reading list control use visibly distinct bookmark and eyeglasses glyphs.
@@ -24,7 +24,8 @@ Surfing is an embedded browser: websites open as workspace tabs with isolated pr
 - Drag and drop looks like Files (11 Dec): a compact chip drag image (icon + name), the source row dimmed, Valley's knob insertion line (`--drop-indicator-fill`) indented to the row's depth, and a tinted, ringed region over a target folder and its open children; a closed folder held under the pointer opens after 650 ms.
 - The sidebar's profile bar and list tab strip stay sticky at the top; the tab strip uses Map's tab tokens (`--shell-control-action`, `--shell-control-toolbar`, `--shell-glyph-medium`, active `--accent-tint-bg` with `--title-color`). Row buttons draw no focus outline; focus shows as the row highlight.
 - Live drag-and-drop checks: background computer-use drags start no native drag in the dev window; drive them over CDP with `Input.setInterceptDrags` and `Input.dispatchDragEvent` on the verified instance.
-- The sidebar profile dropdown lists profiles, a separator, New private tab (no description line) and Edit profile, which opens Settings → Profiles at the shown profile's page.
+- The sidebar profile dropdown lists profiles, a separator, Edit profile (opens Settings → Profiles at the shown profile's page) and then New private tab (no description line), in that order (11 Dec).
+- A private tab keeps nothing (11 Dec): no Timeline (the sidebar shows the no-history notice while a private tab has focus, never the normal profile's Timeline), its workspace tab title is the fixed "Private tab" label because Valley saves tab titles, the assistant can neither list nor drive it, and closing the last private tab clears the Incognito session (cookies, cache, site storage, session-only lists); so does the plugin's start.
 
 ### Profile settings
 

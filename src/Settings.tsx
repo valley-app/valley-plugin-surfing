@@ -443,7 +443,7 @@ const ProfileDetail: FC<{
       )}
 
       {!profile.private && (
-        <Row title={uiText('auto.2e5ec502b910')} description={uiText('auto.1688150cafb0')}>
+        <Row title={uiText('auto.2e5ec502b910')} description={!profile.hidden && !canHideProfile(snap.profiles, profile.id) ? uiText('auto.1688150cafb0') : undefined}>
           <Toggle
             checked={!profile.hidden}
             disabled={!profile.hidden && !canHideProfile(snap.profiles, profile.id)}

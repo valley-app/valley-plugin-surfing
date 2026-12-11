@@ -61,7 +61,7 @@ describe('Surfing Settings → Profiles', () => {
     ])
     const incognito = rows()[1]
     expect(incognito.textContent).toContain('private')
-    expect(within(incognito).getByText(/doesn’t keep history/)).toBeTruthy()
+    expect(within(incognito).getByText(/Private tabs keep nothing/)).toBeTruthy()
     dispose()
   })
 
@@ -96,6 +96,11 @@ describe('Surfing Settings → Profiles', () => {
     fireEvent.change(field, { target: { value: 'Personal' } })
     fireEvent.blur(field)
     expect(getStore()!.getSnapshot().profiles[0].name).toBe('Personal')
+    expect(screen.getByRole('switch', { name: 'Show in the switcher' })).toBeDisabled()
+    expect(screen.getByText(/last visible profile cannot be switched off/)).toBeTruthy()
+    act(() => { getStore()!.addProfile('Fungi') })
+    await waitFor(() => expect(screen.queryByText(/last visible profile cannot be switched off/)).toBeNull())
+    expect(screen.getByRole('switch', { name: 'Show in the switcher' })).not.toBeDisabled()
     dispose()
   })
 
