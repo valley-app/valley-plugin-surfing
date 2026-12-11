@@ -5,6 +5,8 @@ const SIZE = 32
 const LIMIT = 200
 const icons = new Map<string, string | null>()
 const pending = new Set<string>()
+/** Icon URLs fetched once already: an icon evicted from `icons` falls back to its origin's instead of being fetched again. */
+const settled = new Set<string>()
 const byOrigin = new Map<string, string>()
 const listeners = new Set<() => void>()
 
@@ -63,6 +65,7 @@ async function load(api: ValleyPluginApi, url: string, origin: string): Promise<
     if (icon) break
   }
   pending.delete(url)
+  settled.add(url)
   remember(url, icon)
   if (icon) byOrigin.set(origin, icon)
   for (const listener of [...listeners]) listener()
@@ -74,7 +77,7 @@ export function faviconFor(api: ValleyPluginApi, pageUrl: string, metadata: WebP
   const url = faviconUrl(pageUrl, metadata)
   if (!url) return byOrigin.get(origin)
   if (icons.has(url)) return icons.get(url) ?? byOrigin.get(origin)
-  if (!pending.has(url)) void load(api, url, origin)
+  if (!pending.has(url) && !settled.has(url)) void load(api, url, origin)
   return byOrigin.get(origin)
 }
 

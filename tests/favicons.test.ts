@@ -42,4 +42,16 @@ describe('website favicons', () => {
     expect(vi.mocked(api.backend.call).mock.calls.map(([, input]) => input)).toEqual([{ url: 'https://glade.example/missing.png' }, { url: 'https://glade.example/favicon.ico' }])
     expect(faviconFor(api, 'https://glade.example/', { icon: 'https://glade.example/missing.png' })).toBeUndefined()
   })
+
+  it('fetches each icon once even when more sites are shown than the cache holds', async () => {
+    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    vi.mocked(api.backend.call).mockResolvedValue(null as never)
+    const pages = Array.from({ length: 250 }, (_, i) => `https://site${i}.thicket.example/`)
+    let settled = 0
+    const all = new Promise<void>((resolve) => { const off = subscribeFavicons(() => { if (++settled === pages.length) { off(); resolve() } }) })
+    for (const page of pages) faviconFor(api, page, {})
+    await all
+    for (let pass = 0; pass < 3; pass++) for (const page of pages) expect(faviconFor(api, page, {})).toBeUndefined()
+    expect(api.backend.call).toHaveBeenCalledTimes(pages.length)
+  })
 })

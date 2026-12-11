@@ -26,7 +26,7 @@ export const WEB_MEDIA_SAMPLE = `(preferred => {
   if (!active) return null;
   ${READ_STATE}
 })`
-export const WEB_MEDIA_PAUSE = `document.querySelectorAll('video,audio').forEach(element => element.pause())`
+const WEB_MEDIA_PAUSE = `document.querySelectorAll('video,audio').forEach(element => element.pause())`
 
 function sample(value: unknown): Sample | null {
   if (!value || typeof value !== 'object') return null

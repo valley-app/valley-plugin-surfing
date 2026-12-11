@@ -15,9 +15,9 @@ const configurationKey = (configuration: Configuration): string => `${configurat
 const DAY_MS = 86400000
 const MIRROR = 'https://raw.githubusercontent.com/ghostery/adblocker/master/packages/adblocker/assets'
 /** uBlock Origin's scriptlets and redirect resources, for `+js(…)` and `$redirect` rules. */
-export const RESOURCES_URL = `${MIRROR}/ublock-origin/resources.json`
+const RESOURCES_URL = `${MIRROR}/ublock-origin/resources.json`
 /** The lists a profile uses when its rules name no list URL. */
-export const FALLBACK_LISTS = [
+const FALLBACK_LISTS = [
   'easylist/easylist.txt', 'peter-lowe/serverlist.txt', 'ublock-origin/badware.txt', 'ublock-origin/filters-2020.txt', 'ublock-origin/filters-2021.txt',
   'ublock-origin/filters-2022.txt', 'ublock-origin/filters-2023.txt', 'ublock-origin/filters-2024.txt', 'ublock-origin/filters.txt',
   'ublock-origin/quick-fixes.txt', 'ublock-origin/resource-abuse.txt', 'ublock-origin/unbreak.txt', 'easylist/easyprivacy.txt', 'ublock-origin/privacy.txt'

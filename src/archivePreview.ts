@@ -1,5 +1,8 @@
 import DOMPurify from 'dompurify'
-import * as css from 'css-tree'
+import type { StyleSheet } from 'css-tree'
+import generate from 'css-tree/generator'
+import parse from 'css-tree/parser'
+import walk from 'css-tree/walker'
 import { binaryString, decodeText, resolveArchiveUrl, type ArchivePart, type MhtmlArchive } from './archives'
 
 const imageType = /^image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)$/
@@ -40,8 +43,8 @@ export function archiveDocument(archive: MhtmlArchive): string {
   }
   const styles = (source: string, base: string, stack = new Set<ArchivePart>(), inline = false): string => {
     try {
-      const tree = css.parse(source, { context: inline ? 'declarationList' : 'stylesheet' })
-      css.walk(tree, function(node, item, list) {
+      const tree = parse(source, { context: inline ? 'declarationList' : 'stylesheet' })
+      walk(tree, function(node, item, list) {
         if (node.type === 'Raw') { if (list && item) list.remove(item); return this.skip }
         if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
           const prelude = node.prelude?.type === 'AtrulePrelude' ? node.prelude.children.toArray() : []
@@ -51,10 +54,10 @@ export function archiveDocument(archive: MhtmlArchive): string {
           if (part?.type === 'text/css' && !stack.has(part) && stack.size < 20) {
             const next = new Set(stack).add(part)
             replacement = styles(decodeText(part.bytes, part.charset), part.location, next)
-            const media = prelude.slice(1).map(value => css.generate(value)).join(' ')
+            const media = prelude.slice(1).map(value => generate(value)).join(' ')
             if (media) replacement = `@media ${media}{${replacement}}`
           }
-          if (item && list) list.replace(item, (css.parse(replacement) as css.StyleSheet).children)
+          if (item && list) list.replace(item, (parse(replacement) as StyleSheet).children)
           return this.skip
         }
         if (node.type === 'Url') node.value = resource(node.value, base)
@@ -62,7 +65,7 @@ export function archiveDocument(archive: MhtmlArchive): string {
           node.children.forEach(child => { if (child.type === 'String') child.value = resource(child.value, base) })
         }
       })
-      return css.generate(tree).replace(/<\/style/gi, '<\\/style')
+      return generate(tree).replace(/<\/style/gi, '<\\/style')
     } catch { return '' }
   }
   const clean = DOMPurify.sanitize(decodeText(archive.root.bytes, archive.root.charset), {

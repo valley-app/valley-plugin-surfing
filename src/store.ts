@@ -56,7 +56,7 @@ export interface WebTabState {
   connection?: PluginBrowserConnection
 }
 
-export interface GuestTarget { readonly instanceId: string; readonly profileId: string }
+interface GuestTarget { readonly instanceId: string; readonly profileId: string }
 
 export interface WebPageMetadata {
   description?: string

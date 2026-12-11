@@ -5,9 +5,9 @@ import { React, api } from './runtime'
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false })
 const text = (maxLength = 65536) => ({ type: 'string', maxLength })
 const targetSchema = object({ mountId: text(256), generation: { type: 'integer', minimum: 0 } })
-export const surfingFileActionSchema = { oneOf: [...['reload', 'previous', 'next'].map(type => object({ type: { const: type } })), ...['draft', 'search', 'select', 'anchor'].map(type => object({ type: { const: type }, value: text(type === 'draft' ? 32768 : 65536) }))] }
-export type SurfingFileAction = { type: 'reload' | 'previous' | 'next' | 'save' } | { type: 'draft' | 'search' | 'select' | 'anchor'; value: string }
-export interface SurfingFileController { snapshot(): Record<string, unknown>; run(action: SurfingFileAction, validate: () => Promise<void>): void | Promise<void> }
+const surfingFileActionSchema = { oneOf: [...['reload', 'previous', 'next'].map(type => object({ type: { const: type } })), ...['draft', 'search', 'select', 'anchor'].map(type => object({ type: { const: type }, value: text(type === 'draft' ? 32768 : 65536) }))] }
+type SurfingFileAction = { type: 'reload' | 'previous' | 'next' | 'save' } | { type: 'draft' | 'search' | 'select' | 'anchor'; value: string }
+interface SurfingFileController { snapshot(): Record<string, unknown>; run(action: SurfingFileAction, validate: () => Promise<void>): void | Promise<void> }
 interface Entry { target: MountedPluginView; controller: SurfingFileController; signature: string; revision: string; pending: boolean }
 const registry = (owner = api) => owner.runtime.getOrCreate('surfing.fileCommands', () => ({ entries: new Map<string, Entry>(), identity: crypto.randomUUID(), sequence: 0 }))
 const keyOf = (target: Pick<MountedPluginView, 'mountId' | 'generation'>) => JSON.stringify([target.mountId, target.generation])

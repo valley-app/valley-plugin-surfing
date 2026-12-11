@@ -7,7 +7,7 @@ import { archiveDocument } from './archivePreview'
 import { readSurfingFileBookmark, subscribeSurfingFileBookmarks, updateSurfingFileBookmark } from './workspaceDetails'
 import { useSurfingFileCommands } from './fileCommands'
 
-export async function loadArchive(relPath: string, controller: AbortController): Promise<Uint8Array> {
+async function loadArchive(relPath: string, controller: AbortController): Promise<Uint8Array> {
   const cancellation = valleyCancellationOf(controller)
   let offset = 0
   let expected: { size: number; mtimeMs: number } | undefined

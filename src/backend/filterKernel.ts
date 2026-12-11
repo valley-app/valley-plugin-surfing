@@ -4,7 +4,7 @@ import { z } from 'zod'
 /** The ad-block engines run in the plugin's Rust module (src/wasm, Brave's adblock engine): matching a request there
  *  takes microseconds, where the guest's JavaScript engine needed a millisecond per request. The module keeps every
  *  engine in a numbered slot; this file moves base64 and JSON in and out, so the guest never loops over bytes. */
-export const KERNEL_ID = 'filters'
+const KERNEL_ID = 'filters'
 /** Bumped with the engine crate or the saved-engine layout; older caches are rebuilt from the lists. */
 export const ENGINE_FORMAT = 'adblock-0.13.5/1'
 /** The module's memory holds this many engines at most; evicted ones reload from the engine cache in milliseconds. */
@@ -15,7 +15,7 @@ const SAVE_CHUNK = 3 * 768 * 1024
 // 500 ms; every other call stays within the default 50 ms.
 const BUILD_MS = 500
 
-export type Pause = () => Promise<void>
+type Pause = () => Promise<void>
 export const nextTurn: Pause = () => new Promise((resolve) => setTimeout(resolve, 0))
 type Wasm = PluginBackendApi['wasm']
 type Files = PluginBackendApi['data']['files']
@@ -34,8 +34,8 @@ const frame = (slot: number, head: number[], body = ''): Uint8Array => {
 }
 const le32 = (value: number): number[] => [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff]
 
-export type FilterReply = { cancel?: boolean; redirectURL?: string; appendResponseHeaders?: Record<string, string[]> }
-export type CosmeticsReply = { styles: string; scripts: string[] }
+type FilterReply = { cancel?: boolean; redirectURL?: string; appendResponseHeaders?: Record<string, string[]> }
+type CosmeticsReply = { styles: string; scripts: string[] }
 
 /** One module instance shared by every engine. A trap releases the instance with all its engines; `reset` listeners
  *  then forget their slots and the next call instantiates a fresh module. */
@@ -95,7 +95,6 @@ export function createFilterKernel(wasm: Wasm) {
       json('filters_cosmetics', frame(slot, [], JSON.stringify({ url: input.url, classes: input.classes ?? [], ids: input.ids ?? [], initial: input.initial !== false })))
   }
 }
-export type FilterKernel = ReturnType<typeof createFilterKernel>
 
 /** Saved engines in owner-local text files, so a backend start loads the engine instead of parsing the lists. Each piece
  *  file starts with the write's generation; the manifest, written last, names that generation and each piece's length,
@@ -108,7 +107,7 @@ const manifestSchema = z.object({
 }).strict()
 export type EngineManifest = z.infer<typeof manifestSchema>
 
-export const sha256 = async (value: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+const sha256 = async (value: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 export const engineCacheDirectory = async (configurationKey: string): Promise<string> => `filter-engine/${await sha256(configurationKey)}`
 
 export async function readManifest(files: Files, directory: string): Promise<EngineManifest | null> {
