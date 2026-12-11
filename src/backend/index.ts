@@ -5,7 +5,6 @@ import { DEFAULT_ADBLOCK_RULES, normalizeProfileAdblock, partitionFor } from '..
 import { registerArchiveReader } from './archives'
 import { registerFetch } from './fetch'
 import { registerDataOwner } from './data'
-import { registerProviderOwner } from './providers'
 import { KERNEL_ENGINES, createFilterKernel, engineCacheDirectory, nextTurn, readEngine, writeEngine, type EngineManifest, type ListStamp } from './filterKernel'
 
 const profileSchema = z.object({ partition: z.string().max(256), enabled: z.boolean(), rules: z.string().max(64 * 1024), frequencyDays: z.number().int().min(0).max(3650) }).strict()
@@ -237,6 +236,5 @@ export function register(api: PluginBackendApi): () => void {
   const offArchives = registerArchiveReader(api)
   const offFetch = registerFetch({ ...api, rpc: { ...api.rpc, handleOperation: workflow.operation } })
   const offData = registerDataOwner({ ...api, rpc: { ...api.rpc, handleOperation: workflow.operation } })
-  const offProviders = registerProviderOwner({ ...api, rpc: { ...api.rpc, handleOperation: workflow.operation } })
-  return () => { workflow.dispose(); offProviders(); offData(); offFetch(); offArchives(); offFilters() }
+  return () => { workflow.dispose(); offData(); offFetch(); offArchives(); offFilters() }
 }

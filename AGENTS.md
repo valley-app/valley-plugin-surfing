@@ -1,6 +1,6 @@
 # Surfing
 
-Surfing is an embedded browser: websites open as workspace tabs with isolated profiles, history and ad-blocking, and provider embeds render in notes.
+Surfing is an embedded browser: websites open as workspace tabs with isolated profiles, history and ad-blocking.
 
 ## Decisions
 
@@ -12,6 +12,7 @@ Surfing is an embedded browser: websites open as workspace tabs with isolated pr
 - Valley Bookmarks and every Surfing Reading list control use visibly distinct bookmark and eyeglasses glyphs.
 - Website Metadata precedes Profile Metadata and shows read-only Markdown rows in this order: Title, URL, Security, favicon preview, website icon URL, Language. Never render Title or URL as inputs, and omit Profile there. Profile Metadata uses `FaUser` and contains exactly Profile, Private and Hidden, in that order.
 - Clearing History requires an explicit modal choice between Cancel and Clear.
+- The sidebar profile dropdown lists profiles, a separator, New private tab (no description line) and Edit profile, which opens Settings → Profiles at the shown profile's page.
 
 ### Profile settings
 
@@ -23,13 +24,4 @@ Surfing is an embedded browser: websites open as workspace tabs with isolated pr
 
 ### Embeds
 
-- Surfing has one editable fence prefix; provider embeds use that prefix followed by a provider selector, such as `surfing youtube` or `surfing X`. Verify the single fence-name input in the development UI after deploying and reloading the installed package; source-only validation is not enough.
-- Embeds settings expose no demo-note row and no Open embed demo action; the combined embed note is a managed QA fixture only.
-- Embed storage uses one self-contained directory per website provider under the plugin's `embeds/` data directory. Never restore a shared flat provider index, embed-alias dataset, provider-version setting, migration import or synthetic legacy fence registration.
-- The built-in YouTube and X definitions and renderer code stay inside this package. Load existing saved provider overrides without rewriting them; editable `provider.json` and `renderer.tsx` copies are created only through an explicit Customize action, never seeded at startup or fixture launch.
-- Provider embeds fill the note width and follow provider-declared theme mappings for the resolved Light or Dark appearance.
-- The YouTube guest always supplies an HTTP referrer the player accepts. X embeds start compact and expand for longer post content unless the fence declares an explicit height.
-- Provider hover chrome is fully opaque and floats outside the guest's bottom edge without reserving layout space or covering content; a continuous hover bridge keeps it clickable when moving down from the guest into the bar.
-- Guests keep their own card background, but the host wrapper behind rounded or exposed edges is transparent so the Markdown surface shows through.
-- When a provider reaches its maximum fit-width scale before filling the note, centre the narrower guest instead of leaving the unused space on one side.
-- Media embeds claim the shared plugin playback source while playing, so the footer transport and `.valley/state/playback.json` stay the single playback authority.
+- Surfing has no Markdown embeds (11 Dec): no code-block fence, embed providers, provider commands or Embeds settings page. Never reintroduce them; existing `embeds/` data in a realm is left untouched.

@@ -5,7 +5,6 @@ import { api, React } from './runtime'
 import type { WebStore } from './store'
 import { canDeleteProfile, canHideProfile, INCOGNITO_PROFILE_ID, profileSettingsPatchSchema } from './profiles'
 import { EyeglassesIcon } from './icons'
-import { loadEmbedProviders, customizeEmbedProvider, createCustomEmbedProviderSaved, embedProviderFilesRevert, embedProviderPath, type SavedEmbedProvider } from './embedProviders'
 import { uiText } from './localization'
 import type { InteropValueSchema } from '@valley/plugin-sdk'
 import { readSurfingFileBookmark, subscribeSurfingFileBookmarks, updateSurfingFileBookmark, type SurfingFileBookmarkState } from './workspaceDetails'
@@ -244,12 +243,5 @@ export function registerSurfingSurfaces(pluginApi: ValleyPluginApi, store: WebSt
     if (value.cursor !== undefined && typeof value.cursor !== 'string') throw new Error(uiText('surfing.error.invalid', { value: 'cursor' }))
     return { profileId: required(value.profileId, 'profileId'), cursor: value.cursor as string | undefined, limit: Number(limit) }
   } }, run: async ({ profileId, cursor, limit }) => { await ready; profileFor(store, profileId); return pluginApi.data.dataset('surfing.saved_pages').query({ where: { profileId }, cursor, limit }) } }))
-  offs.push(register({ id: 'list-embed-providers', label: 'Surfing: List embed providers', labelKey: 'surfing.command.listEmbedProviders', sideEffect: 'read', paletteSafe: false,
-    run: () => loadEmbedProviders(false) }))
-  offs.push(register({ id: 'create-embed-provider', label: 'Surfing: Create an embed provider', labelKey: 'surfing.command.createEmbedProvider', sideEffect: 'write', paletteSafe: false,
-    run: async () => { const saved = await createCustomEmbedProviderSaved(), provider = saved.provider; return { value: { provider, path: embedProviderPath(provider) }, revert: saved.restorable ? embedProviderFilesRevert(`Create ${provider.displayName}`, saved, expected => api.backend.call<SavedEmbedProvider>('providers.set', { provider, expected })) : null } } }))
-  offs.push(register({ id: 'customize-embed-provider', label: 'Surfing: Customize an embed provider', labelKey: 'surfing.command.customizeEmbedProvider', sideEffect: 'write', paletteSafe: false,
-    input: { schema: schema({ id: { type: 'string', minLength: 1, maxLength: 128 } }, ['id']), parse: raw => ({ id: required(object(raw).id, 'id') }) },
-    preview: input => input, run: async ({ id }) => { const configuration = await loadEmbedProviders(false); const provider = configuration.providers.find(value => value.id === id); if (!provider) throw refused('TARGET_NOT_FOUND', uiText('surfing.embed.providerMissing')); const saved = await customizeEmbedProvider(provider); return { value: { provider, path: embedProviderPath(provider) }, revert: saved.restorable ? embedProviderFilesRevert(`Customize ${provider.displayName}`, saved, expected => api.backend.call<SavedEmbedProvider>('providers.customize', { id: provider.id, expected })) : null } } }))
   return () => { active = false; offRealm(); offs.forEach((off) => off()) }
 }

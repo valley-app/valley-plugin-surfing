@@ -2,14 +2,6 @@ import { React, api } from './runtime'
 import type { FC } from 'react'
 import { getStore } from './store'
 import { useWeb } from './hooks'
-import {
-  createCustomEmbedProvider,
-  customizeEmbedProvider,
-  EMBEDS_DIR,
-  embedProviderPath,
-  loadEmbedProviders,
-  type EmbedProviderConfiguration
-} from './embedProviders'
 import { canDeleteProfile, canHideProfile, type SearchEngineId, type WebProfile } from './profiles'
 import {
   ChevronLeftIcon,
@@ -258,6 +250,16 @@ interface ProfileStats {
 /** Which surface the Profiles page is showing — the list, one profile, or the add form. */
 type ProfileView = { kind: 'list' } | { kind: 'add' } | { kind: 'profile'; id: string }
 
+let requestedProfile: string | null = null
+const profileRequests = new Set<(id: string) => void>()
+
+/** Open Settings → Surfing → Profiles at one profile's page (the sidebar switcher's Edit profile). */
+export function openProfileSettings(id: string): void {
+  requestedProfile = id
+  profileRequests.forEach((listener) => listener(id))
+  api.workspace.openOwnSettings('profiles')
+}
+
 /**
  * Settings → Profiles: the same full-bleed list page Accounts and AI Providers
  * use — a header band with `+`, one row per profile, and that profile's own
@@ -267,8 +269,17 @@ type ProfileView = { kind: 'list' } | { kind: 'add' } | { kind: 'profile'; id: s
 const ProfilesSection: FC = () => {
   const { snap } = useWeb()
   const store = getStore()
-  const [view, setView] = React.useState<ProfileView>({ kind: 'list' })
+  const [view, setView] = React.useState<ProfileView>(() => {
+    const id = requestedProfile
+    requestedProfile = null
+    return id ? { kind: 'profile', id } : { kind: 'list' }
+  })
   const backToList = (): void => setView({ kind: 'list' })
+  React.useEffect(() => {
+    const listener = (id: string): void => { requestedProfile = null; setView({ kind: 'profile', id }) }
+    profileRequests.add(listener)
+    return () => { profileRequests.delete(listener) }
+  }, [])
 
   // The snapshot mirrors only the *active* profile's lists, so hydrate every
   // profile once to count what each holds. `loadProfileLists` dedupes and caches,
@@ -506,67 +517,9 @@ const AddProfile: FC<{ onBack: () => void; onCreated: (id: string) => void }> = 
   )
 }
 
-/** Settings → Surfing → Embeds: provider files for note fences. */
-const EmbedsSection: FC = () => {
-  const { Row } = api.ui.settings
-  const [configuration, setConfiguration] = React.useState<EmbedProviderConfiguration | null>(null)
-  const [error, setError] = React.useState('')
-  const refresh = React.useCallback(() => {
-    void loadEmbedProviders().then(setConfiguration)
-  }, [])
-  React.useEffect(() => {
-    refresh()
-    return api.data.files.onChanged(refresh)
-  }, [refresh])
-
-  if (!configuration) return <Section className="web-settings" />
-
-  return (
-    <Section className="web-settings">
-      <Row
-        title={uiText('surfing.embed.providers.title')}
-        description={uiText('surfing.embed.providers.description')}
-      >
-        <Button variant="secondary" onClick={() => api.files.revealInFinder(EMBEDS_DIR)}>
-          {uiText('surfing.embed.manage')}</Button>
-      </Row>
-      {configuration.providers.map((provider) => (
-        <Row key={provider.id} title={provider.displayName}>
-          <Button variant="ghost" size="small" onClick={() => {
-            if (configuration.customized.includes(provider.id)) { api.files.revealInFinder(embedProviderPath(provider)); return }
-            setError('')
-            void customizeEmbedProvider(provider).then(() => { refresh(); api.files.revealInFinder(embedProviderPath(provider)) }).catch(() => setError(uiText('surfing.embed.custom.failed')))
-          }}>
-            {configuration.customized.includes(provider.id) ? api.files.revealLabel() : uiText('surfing.embed.customize')}</Button>
-        </Row>
-      ))}
-      <Row title={uiText('surfing.embed.custom.title')} description={uiText('surfing.embed.custom.description')}>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setError('')
-            void createCustomEmbedProvider().then((provider) => {
-              refresh()
-              api.files.revealInFinder(embedProviderPath(provider))
-            }).catch(() => setError(uiText('surfing.embed.custom.failed')))
-          }}
-        >
-          {uiText('surfing.embed.custom.add')}</Button>
-      </Row>
-      {(configuration.issues.length > 0 || error) && (
-        <div className="web-embed-errors" role="status">
-          {error && <div>{error}</div>}
-          {configuration.issues.map((issue) => <div key={`${issue.path}:${issue.message}`}>{uiText('surfing.embed.invalid', { p0: issue.path })}</div>)}
-        </div>
-      )}
-    </Section>
-  )
-}
-
 /** `surfing.settings` — rendered once per manifest `settingsSections` id. */
 export const Settings: FC<{ section?: string }> = ({ section }) => {
   const { snap } = useWeb()
   if (section === 'profiles') return <>{snap.profileError && <div role="alert">{snap.profileError} <Button variant="secondary" onClick={() => { void getStore()?.loadConfig() }}>{uiText('surfing.profile.reload')}</Button></div>}<ProfilesSection /></>
-  if (section === 'embeds') return <EmbedsSection />
   return <WebSection />
 }

@@ -1,4 +1,4 @@
-/** Surfing: website tabs with isolated profiles, web file views, page embeds, and assistant browsing and URL fetch tools. */
+/** Surfing: website tabs with isolated profiles, web file views, and assistant browsing and URL fetch tools. */
 import {
   BROWSER_AUTOMATION_V1,
   AGENT_TOOL_PROVIDER_V1,
@@ -10,8 +10,6 @@ import { initRuntime } from './runtime'
 import { injectStyles } from './styles'
 import { createStore, disposeStore } from './store'
 import { createBrowserAutomationService, registerWebCommands } from './commands'
-import { registerWebFences } from './embeds'
-import { ensureEmbedProviders } from './embedProviders'
 import { Page } from './Page'
 import { UrlFileView } from './UrlFileView'
 import { MhtmlFileView, HarFileView } from './ArchiveFileViews'
@@ -32,7 +30,6 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
   let active = true
   store.startOverlay()
   const ready = store.loadConfig()
-  const providersReady = ready.then(() => active ? ensureEmbedProviders() : { providers: [], customized: [], issues: [], revisions: {}, catalogRevision: 0 })
   const offDetails = registerSurfingDetails(api, store)
   const offSurfaces = registerSurfingSurfaces(api, store, ready)
   const fetcher = createWebFetcher(api, store)
@@ -81,7 +78,6 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
   }
   const offNewTabSetting = store.subscribe(syncNewTabHandler)
   void ready.then(syncNewTabHandler)
-  const offFences = registerWebFences(providersReady)
 
   api.registerView('surfing.page', Page)
   api.registerView('surfing.url', UrlFileView)
@@ -104,7 +100,6 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
     offSurfaces()
     const commandsDrained = offCommands()
     offFileCommands()
-    offFences()
     const drained = disposeStore(api, store)
     disposeStyles()
     return disposal = Promise.allSettled([drained, commandsDrained]).then(results => {

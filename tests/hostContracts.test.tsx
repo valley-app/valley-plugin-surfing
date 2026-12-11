@@ -3,7 +3,6 @@ import { join as joinStylePath } from 'node:path'
 import { DEFAULT_PALETTE } from '@valley/plugin-sdk/palette'
 import type { ValleyPluginManifest } from '@valley/plugin-sdk/types'
 import { initRuntime } from '../src/runtime'
-import { registerWebFences } from '../src/embeds'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_BOOKMARK_V1, type BookmarkCaptureResult } from '@valley/plugin-sdk'
 import { readSurfingFileBookmark, updateSurfingFileBookmark } from '../src/workspaceDetails'
@@ -97,22 +96,6 @@ describe('package host contracts', () => {
     }
   })
 })
-  it('Surfing removes its lazily injected sheet and registrations', () => {
-    const mock = createMockValleyApi()
-    initRuntime(mock.api)
-    const dispose = registerWebFences()
-    mock.codeBlockRenderers.get('surfing')?.('', document.createElement('div'), { path: null, meta: null })
-    expect(document.querySelectorAll('#notes-web-fence-styles')).toHaveLength(1)
-    const css = document.getElementById('notes-web-fence-styles')?.textContent ?? ''
-    expect(css).toMatch(/\.web-fence--provider \{[^}]*overflow: visible;/)
-    expect(css).toMatch(/\.web-fence--provider \.web-fence-bar \{[^}]*position: absolute;[^}]*inset: calc\(100% \+ 6px\) 8px auto;[^}]*background: var\(--surface-color\);/)
-    expect(css).toMatch(/\.web-fence--provider \.web-fence-bar::after \{[^}]*inset: auto -1px 100%;[^}]*height: 8px;/)
-    expect(css).not.toMatch(/\.web-fence--provider \.web-fence-bar \{[^}]*background:[^;}]*transparent/)
-    expect(css).toMatch(/\.web-fence--provider \.web-fence-body \{ background: transparent; \}/)
-    dispose()
-    expect(document.getElementById('notes-web-fence-styles')).toBeNull()
-    expect(mock.codeBlockRenderers.has('surfing')).toBe(false)
-  })
 
 
 

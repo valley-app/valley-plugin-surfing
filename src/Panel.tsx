@@ -12,7 +12,8 @@ import {
   type TimelineGroupKey,
   type WebProfile
 } from './profiles'
-import { ChevronIcon, ValleyIcon, EyeglassesIcon, IncognitoIcon, ProfileMark } from './icons'
+import { ChevronIcon, ValleyIcon, EyeglassesIcon, IncognitoIcon, PencilIcon, ProfileMark } from './icons'
+import { openProfileSettings } from './Settings'
 import { uiText } from './localization'
 
 /** Hostname for the secondary line of a saved-page row (falls back to the url). */
@@ -167,7 +168,8 @@ const ListPane: FC<{ action?: ReactNode; children: ReactNode }> = ({ action, chi
  * The profile switcher: a field-styled button that draws its own closed state and
  * opens the host's shared menu (so it follows Appearance → Action menus and stays
  * clamped to the viewport). The list ends in a permanent private-tab action, the
- * way every browser keeps Incognito one click away.
+ * way every browser keeps Incognito one click away, and an Edit profile action
+ * that opens the shown profile's settings page.
  *
  * `shown` is the session the *focused* tab is actually running in, which is not
  * always the active profile: a private tab runs in Incognito while the sidebar
@@ -200,11 +202,17 @@ const ProfileButton: FC<{
         {
           id: 'private',
           label: uiText('auto.b44a40a69a18'),
-          description: uiText('auto.a022100d66bb'),
           type: 'radio' as const,
           checked: isPrivate,
           icon: <IncognitoIcon />,
           onSelect: onPrivate
+        },
+        {
+          id: 'edit-profile',
+          label: uiText('surfing.profile.edit'),
+          icon: <PencilIcon />,
+          enabled: Boolean(shown),
+          onSelect: () => { if (shown) openProfileSettings(shown.id) }
         }
       ],
       { anchor, align: 'start' }

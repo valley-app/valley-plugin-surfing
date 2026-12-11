@@ -183,33 +183,6 @@ describe('Surfing Settings → Profiles → Ad-block', () => {
   })
 })
 
-describe('Surfing Settings → Embeds', () => {
-  it('shows provider names and reveals their files without a demo-note action', async () => {
-    const mock = createMockValleyApi({
-      manifest: { id: 'surfing', drivers: ['browser', 'notes'] },
-      files: {
-        'Research/Embed Demo.md': '```surfing youtube\nhttps://www.youtube.com/watch?v=UF8uR6Z6KLc\n```\n\n```surfing X\nhttps://x.com/jack/status/20\n```',
-        '.valley/plugins/data/surfing/embeds/youtube/provider.json': JSON.stringify({ schemaVersion: 1, id: 'youtube', displayName: 'YouTube', language: 'youtube', template: 'https://www.youtube.com/embed/{value}', kind: 'youtube', valueParser: 'youtube-video-id', presentation: { initialHeight: 360, autoSize: false, fullWidth: true, aspectRatio: '16 / 9', httpReferrer: 'https://localhost/' }, order: 10 }),
-        '.valley/plugins/data/surfing/embeds/x/provider.json': JSON.stringify({ schemaVersion: 1, id: 'x', displayName: 'X', language: 'X', template: 'https://platform.twitter.com/embed/Tweet.html?id={value}', kind: 'x', valueParser: 'x-post-id', presentation: { initialHeight: 180, autoSize: true, fullWidth: true, minHeight: 180, maxHeight: 1200, fitWidth: { naturalWidth: 515, maxScale: 1.3 } }, theme: { queryParameter: 'theme', values: { light: 'light', dark: 'dark' } }, order: 20 })
-      }
-    })
-    const dispose = register(mock.api)
-    const call = (mock.api.registerView as unknown as {
-      mock: { calls: [string, ComponentType<{ section?: string }>][] }
-    }).mock.calls.find(([id]) => id === 'surfing.settings')!
-    render(React.createElement(call[1], { section: 'embeds' }))
-
-    expect(await screen.findByText('YouTube')).toBeTruthy()
-    expect(screen.getByText('X')).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: 'URL template' })).toBeNull()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Reveal in Finder' })[0])
-    expect(mock.osFileActions).toContainEqual({ action: 'reveal', relPath: '.valley/plugins/data/surfing/embeds/youtube' })
-    expect(screen.queryByRole('button', { name: 'Open embed demo' })).toBeNull()
-
-    dispose()
-  })
-})
-
 describe('Surfing Settings → General', () => {
   it('no longer offers a saved-page folder', async () => {
     const dispose = await renderSection('general')

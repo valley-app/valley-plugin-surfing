@@ -2,7 +2,7 @@
 
 Embedded browser: open websites as workspace tabs with isolated profiles, history and ad-blocking — and let the assistant drive pages (navigate, click, fill forms, screenshot).
 
-Web audio uses Valley’s shared media coordinator while its tab, embed, or URL file is open. Managed guests start muted and become audible only after the coordinator accepts playback. Readable HTML players expose confirmed transport controls and one-second position samples; state changes publish immediately. Players inside inaccessible frames or using Web Audio expose only native output muting, without claiming their internal timeline stopped. Closing the owning surface silences and destroys its guest, so web audio does not continue in the background. Lost command confirmations remain unknown and are never replayed automatically.
+Web audio uses Valley’s shared media coordinator while its tab or URL file is open. Managed guests start muted and become audible only after the coordinator accepts playback. Readable HTML players expose confirmed transport controls and one-second position samples; state changes publish immediately. Players inside inaccessible frames or using Web Audio expose only native output muting, without claiming their internal timeline stopped. Closing the owning surface silences and destroys its guest, so web audio does not continue in the background. Lost command confirmations remain unknown and are never replayed automatically.
 
 Open `.url` Internet shortcuts to view their saved HTTP(S) website. Edit the address and choose **Save URL** (or press Enter) to update the shortcut while preserving its other fields and line endings. **Reload file** discards the address draft and reads the latest file. Conflicting external edits are never overwritten.
 
@@ -17,30 +17,6 @@ Archive viewers reload after external file changes and provide **Reload file** f
 This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 6.
 
 This is an external plugin and is not bundled with Valley. An installed copy lives in the realm's `.valley/plugins/packages/github/surfing/` (installed from GitHub) or `.valley/plugins/packages/local/surfing/` (installed from a local package). Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/surfing/`) keep their existing locations.
-
-## Markdown embeds
-
-Use one fence name: `surfing` for a website, `surfing youtube` for a YouTube embed, and `surfing X` for an X post. Put the URL in the block body or after the provider selector. Custom providers use `surfing <provider language>`.
-
-The `providers.delete` command removes a custom provider's files, or a built-in provider's customization, with the revisions from `providers.list`. It also removes that provider's catalog entry, so deleting a provider right after `providers.create` or `providers.customize` restores the earlier files exactly.
-
-Settings → Markdown → Code blocks has one Surfing name input. Renaming it changes the prefix for every Surfing example. Existing notes are not rewritten; update their fences to the selected prefix and provider selector.
-
-````markdown
-```surfing
-https://example.com
-```
-
-```surfing youtube
-https://youtu.be/M7lc1UVf-VE
-```
-
-```surfing X
-https://x.com/jack/status/20
-```
-````
-
-Provider names are case-insensitive. Add `height: 480` on a separate line for a custom height.
 
 ## Package
 
@@ -72,4 +48,4 @@ Valley release maintainers explicitly import the compiled artifact into the appl
 
 The backend explicitly registers its supported blocks through `registerWorkflowContribution`. Workflow calls the owning operations with their original authentication, cancellation, grants, revisions, and receipts. The catalogue publishes Draft-07 parameter and port contracts; credential administration and approval bypasses are excluded. Workflow availability is configured separately in Workflow → Plugins. Existing account, connection, and profile settings remain owned by this plugin.
 
-Workflow output collections are explicit: `profiles.list` → `$.profiles`, `saved.list` → `$.pages`, `history.list` → `$.pages`, `providers.list` → `$.providers`. Selectors are relative to each execution item’s `json`. Profiles and providers deliberately select their primary records; cleanup IDs, customization IDs, issues and revisions remain metadata. Fetched page content remains one result.
+Workflow output collections are explicit: `profiles.list` → `$.profiles`, `saved.list` → `$.pages`, `history.list` → `$.pages`. Selectors are relative to each execution item’s `json`. Profiles deliberately select their primary records; cleanup IDs and revisions remain metadata. Fetched page content remains one result.

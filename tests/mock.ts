@@ -1,14 +1,8 @@
 import { createMockValleyApi as createApi } from '@valley/plugin-testkit'
 import Ajv from 'ajv'
-import { createProviderOwner } from '../src/backend/providers'
-import type { PluginBackendOperationContext } from '@valley/plugin-sdk'
 import { createDataOwner } from '../src/backend/data'
 import { vi } from 'vitest'
-import { pluginDataDirectoryPath } from '@valley/plugin-sdk/paths'
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
-
-type PluginStorageLocation = Parameters<PluginBackendOperationContext['api']['storage']['readDocument']>[0]
-type PluginStorageDocumentWrite = Parameters<PluginBackendOperationContext['api']['storage']['writeDocuments']>[0][number]
 
 type ExternalPlayer = Awaited<ReturnType<ValleyPluginApi['playback']['createExternalPlayer']>>
 type MediaSnapshot = NonNullable<Awaited<ReturnType<ExternalPlayer['getSnapshot']>>>
@@ -42,40 +36,9 @@ export function createMockValleyApi(options: Parameters<typeof createApi>[0] = {
     }),
     delete: vi.fn(async (namespace: string, key: string) => { cacheEntries.delete(`${namespace}\n${key}`) })
   })
-  const documents = new Map<string, { content: string; revision: number }>()
-  let pending = Promise.resolve()
-  const observe = async (location: PluginStorageLocation) => {
-    const content = await mock.api.data.files.readText(location.path ?? '') ?? '', previous = documents.get(location.path ?? '')
-    const value = { content, revision: previous ? previous.revision + Number(previous.content !== content) : content ? 1 : 0 }
-    documents.set(location.path ?? '', value)
-    return value
-  }
-  const storage = {
-    open: vi.fn(async () => ({ handle: 'providers-test' })), close: vi.fn(async () => {}), readDocument: vi.fn(observe),
-    writeDocuments: vi.fn((entries: PluginStorageDocumentWrite[]) => {
-      const operation = pending.then(async () => {
-        const current = await Promise.all(entries.map(entry => observe(entry.location)))
-        entries.forEach((entry, index) => { if (entry.expectedRevision !== current[index].revision) throw Object.assign(new Error('Document changed'), { code: 'REVISION_CONFLICT' }) })
-        for (const entry of entries) {
-          const path = entry.location.path ?? '', baseline = await mock.api.data.files.readTextBaseline(path)
-          if (entry.content === null) { if (baseline) await mock.api.drivers.files.deleteFile(`${pluginDataDirectoryPath('surfing')}/${path}`); continue }
-          const result = await mock.api.data.files.writeTextGuarded(path, entry.content ?? '', baseline?.baseline ?? null)
-          if (!result.ok) throw Object.assign(new Error('Document changed'), { code: 'REVISION_CONFLICT' })
-        }
-        return { revisions: await Promise.all(entries.map(async entry => (await observe(entry.location)).revision)) }
-      })
-      pending = operation.then(() => {}, () => {})
-      return operation
-    }),
-    list: vi.fn(async (location: PluginStorageLocation) => (await mock.api.data.files.list(location.path ?? '')).map(entry => ({ name: entry.name, kind: entry.isDirectory ? 'directory' : 'file', size: 0, mtimeMs: 0 }))),
-    remove: vi.fn(async (location: PluginStorageLocation, options?: { recursive?: boolean }) => {
-      if (!options?.recursive && (await mock.api.data.files.list(location.path ?? '')).length) throw Object.assign(new Error('Directory is not empty'), { code: 'ENOTEMPTY' })
-    })
-  } as unknown as PluginBackendOperationContext['api']['storage']
-  const rpc = { emit: () => {} }, data = createDataOwner({ data: mock.api.data, rpc }, undefined, true), providers = createProviderOwner({ data: mock.api.data, rpc, storage })
+  const rpc = { emit: () => {} }, data = createDataOwner({ data: mock.api.data, rpc }, undefined, true)
   vi.mocked(mock.api.backend.call).mockImplementation(async (method, input) => {
     if (method.startsWith('data.') && method.slice(5) in data) return await data[method.slice(5) as keyof typeof data](input) as never
-    if (method in providers) return await providers[method as keyof typeof providers](input) as never
     return { styles: '', scripts: [] } as never
   })
   mock.api.drivers.browser.setAudioMuted = vi.fn(async (_guestId, muted) => ({ ok: true, data: { muted } }))
@@ -118,5 +81,5 @@ export function createMockValleyApi(options: Parameters<typeof createApi>[0] = {
     mediaPlayers.push(player)
     return player
   })
-  return { ...mock, mediaPlayers, storage }
+  return { ...mock, mediaPlayers }
 }

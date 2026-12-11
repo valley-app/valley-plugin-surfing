@@ -65,6 +65,13 @@ export const EyeglassesIcon = (p: IconProps): ReactElement => (
   </Svg>
 )
 
+export const PencilIcon = (p: IconProps): ReactElement => (
+  <Svg {...p}>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </Svg>
+)
+
 export const ChevronIcon = (p: IconProps): ReactElement => (
   <Svg {...p}>
     <polyline points="6 9 12 15 18 9" />

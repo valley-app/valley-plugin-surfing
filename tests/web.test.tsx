@@ -8,9 +8,6 @@ import { createWebFetcher } from '../src/webFetch'
 import { initRuntime } from '../src/runtime'
 import { createStore, disposeStore, getStore, toUrl, WebStore } from '../src/store'
 import { clearWebContext, publishWebContext, requestWebNoteFromSelection } from '../src/webContext'
-import { embedPresentation, registerWebFences, resolveProviderUrl } from '../src/embeds'
-import { ensureEmbedProviders, loadEmbedProviders, customizeEmbedProvider, createCustomEmbedProvider, type EmbedProvider, type EmbedProviderConfiguration } from '../src/embedProviders'
-import { BUILT_IN_PROVIDERS, embedRenderer, installRuntimeEmbedRenderers } from '../src/embeds/registry'
 import {
   TEXT_SELECTION_ACTION_V1,
   METADATA_PANEL_SEGMENT_V1,
@@ -30,38 +27,6 @@ import {
 } from '../src/profiles'
 
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
-
-const youtubeProvider: EmbedProvider = {
-  schemaVersion: 1,
-  id: 'youtube',
-  displayName: 'YouTube',
-  language: 'youtube',
-  template: 'https://www.youtube.com/embed/{value}',
-  kind: 'youtube',
-  valueParser: 'youtube-video-id',
-  presentation: { initialHeight: 360, autoSize: false, fullWidth: true, aspectRatio: '16 / 9', httpReferrer: 'https://localhost/' },
-  order: 10,
-  directory: 'youtube'
-}
-
-const xProvider: EmbedProvider = {
-  schemaVersion: 1,
-  id: 'x',
-  displayName: 'X',
-  language: 'X',
-  template: 'https://platform.twitter.com/embed/Tweet.html?id={value}',
-  kind: 'x',
-  valueParser: 'x-post-id',
-  presentation: { initialHeight: 180, autoSize: true, fullWidth: true, minHeight: 180, maxHeight: 1200, fitWidth: { naturalWidth: 515, maxScale: 1.3 } },
-  theme: { queryParameter: 'theme', values: { light: 'light', dark: 'dark' } },
-  order: 20,
-  directory: 'x'
-}
-
-const providerFile = (provider: EmbedProvider): string => {
-  const { directory: _directory, ...value } = provider
-  return JSON.stringify(value)
-}
 
 describe('toUrl (address-bar URL vs query)', () => {
   it('passes a full URL through unchanged', () => {
@@ -86,120 +51,6 @@ describe('toUrl (address-bar URL vs query)', () => {
 })
 
 describe('web plugin', () => {
-  it('loads the bundled provider definitions with their adjacent renderers', () => {
-    expect(BUILT_IN_PROVIDERS.map((provider) => [provider.directory, provider.kind])).toEqual([
-      ['youtube', 'youtube'],
-      ['x', 'x']
-    ])
-    expect(embedRenderer('youtube').parseValue('https://youtu.be/M7lc1UVf-VE')).toBe('M7lc1UVf-VE')
-    expect(embedRenderer('x').parseValue('https://x.com/jack/status/20')).toBe('20')
-  })
-
-  it('uses a runtime provider renderer ahead of the bundled fallback', () => {
-    installRuntimeEmbedRenderers(new Map([['youtube', {
-      ...embedRenderer('youtube'),
-      parseValue: () => 'runtime-video'
-    }]]))
-    try {
-      expect(resolveProviderUrl(youtubeProvider, 'https://youtu.be/M7lc1UVf-VE')).toBe(
-        'https://www.youtube.com/embed/runtime-video'
-      )
-    } finally {
-      installRuntimeEmbedRenderers(new Map())
-    }
-  })
-
-  it('routes website, YouTube, X and custom selectors through the shared fence', async () => {
-    vi.stubGlobal('IntersectionObserver', class {
-      observe() {}
-      disconnect() {}
-    })
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
-    initRuntime(mock.api)
-    const custom = { ...youtubeProvider, id: 'field', directory: 'field', language: 'field', kind: 'generic' as const, valueParser: 'identity' as const, template: 'https://example.com/embed/{value}' }
-    const dispose = registerWebFences(Promise.resolve({ providers: [youtubeProvider, xProvider, custom], customized: [], issues: [], revisions: {}, catalogRevision: 0 }))
-    try {
-      await tick()
-      for (const [code, meta, expected, height] of [
-        ['https://example.com', null, 'https://example.com'],
-        ['', 'https://example.com/page', 'https://example.com/page'],
-        ['https://youtu.be/M7lc1UVf-VE', 'youtube', 'https://www.youtube.com/embed/M7lc1UVf-VE'],
-        ['', 'YouTube M7lc1UVf-VE', 'https://www.youtube.com/embed/M7lc1UVf-VE'],
-        ['url: https://x.com/jack/status/20', 'x', 'https://platform.twitter.com/embed/Tweet.html?id=20'],
-        ['', 'X https://x.com/jack/status/20', 'https://platform.twitter.com/embed/Tweet.html?id=20'],
-        ['moss', 'field', 'https://example.com/embed/moss'],
-        ['url: https://example.com\nheight: 480', null, 'https://example.com', '480px'],
-        ['url: https://youtu.be/M7lc1UVf-VE\nheight: 480', 'youtube', 'https://www.youtube.com/embed/M7lc1UVf-VE', '480px'],
-        ['url: https://x.com/jack/status/20\nheight: 500', 'X', 'https://platform.twitter.com/embed/Tweet.html?id=20', '500px']
-      ]) {
-        const element = document.createElement('div')
-        const off = mock.codeBlockRenderers.get('surfing')!(code!, element, { path: null, meta })
-        expect(element.querySelector('.url')?.textContent).toContain(expected)
-        if (height) expect(element.querySelector<HTMLElement>('.web-fence-body')?.style.height).toBe(height)
-        off?.()
-      }
-    } finally {
-      dispose()
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('claims shared footer playback while an embed is playing', async () => {
-    class ImmediateIntersectionObserver {
-      readonly root = null
-      readonly rootMargin = '0px'
-      readonly thresholds = [0]
-      constructor(private readonly callback: IntersectionObserverCallback) {}
-      disconnect(): void {}
-      observe(target: Element): void {
-        this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
-      }
-      takeRecords(): IntersectionObserverEntry[] { return [] }
-      unobserve(): void {}
-    }
-    vi.stubGlobal('IntersectionObserver', ImmediateIntersectionObserver)
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
-    initRuntime(mock.api)
-    const offFences = registerWebFences(Promise.resolve({ providers: [youtubeProvider], customized: [], issues: [], revisions: {}, catalogRevision: 0 }))
-    let offEmbed: void | (() => void) = undefined
-    try {
-      await tick()
-      const el = document.createElement('div')
-      document.body.appendChild(el)
-      offEmbed = mock.codeBlockRenderers.get('surfing')!(
-        'https://www.youtube.com/watch?v=UF8uR6Z6KLc',
-        el,
-        { path: 'Research/Embed Demo.md', meta: 'youtube' }
-      )
-      const webview = el.querySelector('.web-fence-body > div') as HTMLElement & { executeJavaScript?: ReturnType<typeof vi.fn> }
-      const executeJavaScript = vi.fn().mockResolvedValue({
-        title: 'Canopy sounds', source: 'canopy.mp4',
-        state: { status: 'playing', positionSeconds: 12, durationSeconds: 240, volume: 0.8, rate: 1, muted: false },
-        capabilities: { seek: true, rate: true, next: false, previous: false }
-      })
-      webview.executeJavaScript = executeJavaScript
-      webview.dispatchEvent(new Event('media-started-playing'))
-
-      await waitFor(() => expect(mock.mediaPlayers).toHaveLength(1))
-      await tick()
-      expect(await mock.mediaPlayers[0].getSnapshot()).toMatchObject({
-        descriptor: { title: 'Canopy sounds', path: expect.stringContaining('youtube.com') },
-        state: { positionSeconds: 12, durationSeconds: 240, status: 'playing' },
-        capabilities: { next: false }
-      })
-      await mock.mediaPlayers[0].toggle()
-      expect(executeJavaScript.mock.calls.some(([code]) => String(code).includes('"type":"pause"'))).toBe(true)
-      offEmbed?.()
-      await tick()
-      expect(mock.mediaPlayers[0].dispose).toHaveBeenCalled()
-    } finally {
-      offEmbed?.()
-      offFences()
-      vi.unstubAllGlobals()
-      cleanup()
-    }
-  })
-
   it('renders fixed browser profile facts as Markdown rows, without disabled inputs', async () => {
     const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
     const dispose = register(api)
@@ -457,163 +308,22 @@ describe('web plugin', () => {
     dispose()
   })
 
-  it('loads built-in providers from the package without creating saved source files', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
-    initRuntime(mock.api)
-    const configuration = await ensureEmbedProviders()
-
-    expect(configuration.providers.map((provider) => provider.id)).toEqual(['youtube', 'x'])
-    expect(configuration.providers.find((provider) => provider.id === 'x')?.theme?.values).toEqual({ light: 'light', dark: 'dark' })
-    expect(configuration.issues).toEqual([])
-    expect(configuration.customized).toEqual([])
-    for (const id of ['youtube', 'x']) {
-      expect(await mock.api.data.files.readText(`embeds/${id}/provider.json`)).toBeNull()
-      expect(await mock.api.data.files.readText(`embeds/${id}/renderer.tsx`)).toBeNull()
-    }
-    await customizeEmbedProvider(configuration.providers[0])
-    expect(await mock.api.data.files.readText('embeds/youtube/provider.json')).toContain('"id": "youtube"')
-    expect(await mock.api.data.files.readText('embeds/youtube/renderer.tsx')).toContain('kind: "youtube"')
-    expect(await mock.api.data.files.readText('embeds/x/provider.json')).toBeNull()
-  })
-
-  it('retains saved overrides and uses package defaults without writing missing files', async () => {
-    const mock = createMockValleyApi({
-      manifest: { id: 'surfing' },
-      files: {
-        '.valley/plugins/data/surfing/embeds/youtube/provider.json': providerFile({
-          ...youtubeProvider,
-          template: 'https://custom.example/{value}',
-          kind: 'generic',
-          valueParser: 'identity'
-        })
-      }
-    })
-    initRuntime(mock.api)
-    const configuration = await ensureEmbedProviders()
-    expect(configuration.providers).toHaveLength(2)
-    expect(configuration.providers[0]).toMatchObject({ id: 'youtube', template: 'https://custom.example/{value}' })
-    expect(await mock.api.data.files.readText('embeds/youtube/renderer.tsx')).toBeNull()
-    expect(configuration.customized).toEqual(['youtube'])
-    expect(await mock.api.data.files.readText('embeds/x/provider.json')).toBeNull()
-
-    expect(resolveProviderUrl(xProvider, 'https://x.com/jack/status/20', 'light')).toBe('https://platform.twitter.com/embed/Tweet.html?id=20&theme=light')
-    expect(resolveProviderUrl(xProvider, 'https://x.com/jack/status/20', 'dark')).toBe('https://platform.twitter.com/embed/Tweet.html?id=20&theme=dark')
-    expect(resolveProviderUrl({ ...xProvider, kind: 'generic' }, 'https://x.com/jack/status/20', 'dark')).toBe('https://platform.twitter.com/embed/Tweet.html?id=20&theme=dark')
-    expect(embedPresentation('https://www.youtube.com/embed/UF8uR6Z6KLc')).toEqual({
-      height: 360,
-      autoSize: false,
-      httpReferrer: 'https://localhost/'
-    })
-    expect(embedPresentation('https://platform.twitter.com/embed/Tweet.html?id=20')).toEqual({
-      height: 180,
-      autoSize: true
-    })
-    expect(embedPresentation('https://platform.twitter.com/embed/Tweet.html?id=20', 500)).toEqual({
-      height: 500,
-      autoSize: false
-    })
-    const dispose = registerWebFences(Promise.resolve({ providers: [xProvider], customized: [], issues: [], revisions: {}, catalogRevision: 0 }))
+  it('ends the profile menu with an undescribed private tab and Edit profile, which opens that profile in Settings', async () => {
+    const { api, menus } = createMockValleyApi()
+    const dispose = register(api)
     await tick()
-    expect(mock.codeBlockRenderers.has('twitter')).toBe(false)
-    expect([...mock.codeBlockRenderers.keys()]).toEqual(['surfing'])
+    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType<{ section?: string }>][] } }).mock.calls
+    render(React.createElement(call.find(([id]) => id === 'surfing.panel')![1]))
+    fireEvent.click(document.querySelector('.web-profile-btn')!)
+    const menu = menus.at(-1)!
+    expect(menu.slice(-2).map((entry) => [entry.id, entry.label, entry.description])).toEqual([['private', 'New private tab', undefined], ['edit-profile', 'Edit profile', undefined]])
+    act(() => { menu.at(-1)!.onSelect?.() })
+    expect(api.workspace.openOwnSettings).toHaveBeenCalledWith('profiles')
+    cleanup()
+    render(React.createElement(call.find(([id]) => id === 'surfing.settings')![1], { section: 'profiles' }))
+    expect(screen.getByRole('button', { name: 'Back to Profiles' })).toBeTruthy()
+    cleanup()
     dispose()
-  })
-
-  it('rejects invalid provider definitions without hiding valid providers', async () => {
-    const mock = createMockValleyApi({
-      manifest: { id: 'surfing' },
-      files: {
-        '.valley/plugins/data/surfing/embeds/youtube/provider.json': providerFile(youtubeProvider),
-        '.valley/plugins/data/surfing/embeds/unsafe/provider.json': JSON.stringify({ schemaVersion: 1, id: 'unsafe', displayName: 'Unsafe', language: 'surfing', template: 'javascript:{value}', kind: 'generic', valueParser: 'identity', presentation: { initialHeight: 360, autoSize: false, fullWidth: true }, order: 30 })
-      }
-    })
-    initRuntime(mock.api)
-    const configuration = await loadEmbedProviders()
-    expect(configuration.providers.map((provider) => provider.id)).toEqual(['youtube', 'x'])
-    expect(configuration.issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ path: '.valley/plugins/data/surfing/embeds/unsafe/provider.json' })
-    ]))
-  })
-
-  it('allows provider selectors that match other plugins and system fences', async () => {
-    const custom = { ...youtubeProvider, id: 'field', directory: 'field', kind: 'generic' as const, valueParser: 'identity' as const, language: 'wildlife' }
-    const mock = createMockValleyApi({
-      codeBlockClaims: [{ language: 'wildlife', owner: { kind: 'plugin', pluginId: 'field-guide' } }, { language: 'mermaid', owner: { kind: 'system' } }],
-      files: {
-        '.valley/plugins/data/surfing/embeds/field/provider.json': providerFile(custom),
-        '.valley/plugins/data/surfing/embeds/old/provider.json': providerFile({ ...custom, id: 'old', directory: 'old', language: 'map' }),
-        '.valley/plugins/data/surfing/embeds/diagram/provider.json': providerFile({ ...custom, id: 'diagram', directory: 'diagram', language: 'mermaid' })
-      }
-    })
-    initRuntime(mock.api)
-    const configuration = await loadEmbedProviders()
-    expect(configuration.providers.map(provider => provider.language)).toEqual(expect.arrayContaining(['map', 'youtube', 'X']))
-    expect(configuration.providers).toHaveLength(5)
-    expect(configuration.issues).toEqual([])
-    mock.emitCodeBlockClaims([])
-    expect((await loadEmbedProviders()).providers.map(provider => provider.id)).toContain('field')
-  })
-
-  it('refreshes provider selectors and examples while keeping one registered fence', async () => {
-    const custom = { ...youtubeProvider, id: 'field', directory: 'field', kind: 'generic' as const, valueParser: 'identity' as const, language: 'wildlife' }
-    const mock = createMockValleyApi({
-      codeBlockClaims: [{ language: 'wildlife', owner: { kind: 'plugin', pluginId: 'field-guide' } }],
-      files: { '.valley/plugins/data/surfing/embeds/field/provider.json': providerFile(custom) }
-    })
-    initRuntime(mock.api)
-    const registerFence = vi.spyOn(mock.api.markdown, 'registerCodeBlockRenderer')
-    const list = vi.spyOn(mock.api.data.files, 'list')
-    let filesChanged: (path: string) => void = () => {}
-    vi.spyOn(mock.api.data.files, 'onChanged').mockImplementation(listener => { filesChanged = listener; return () => { filesChanged = () => {} } })
-    const dispose = registerWebFences()
-    await waitFor(() => expect(registerFence).toHaveBeenCalledTimes(2))
-    expect([...mock.codeBlockRenderers.keys()]).toEqual(['surfing'])
-    const examples = registerFence.mock.lastCall![2]!.examples!
-    expect(examples.map(example => example.meta)).toEqual([undefined, undefined, 'youtube', 'youtube', 'wildlife', 'X', 'X'])
-    expect(new Set(examples.map(example => example.id)).size).toBe(examples.length)
-    mock.emitCodeBlockClaims([])
-    await tick()
-    expect(list).toHaveBeenCalledOnce()
-    const baseline = await mock.api.data.files.readTextBaseline('embeds/field/provider.json')
-    await mock.api.data.files.writeTextGuarded('embeds/field/provider.json', providerFile({ ...custom, language: 'renamed-field' }), baseline!.baseline)
-    filesChanged('embeds/field/provider.json')
-    await waitFor(() => expect(registerFence).toHaveBeenCalledTimes(3))
-    expect(registerFence.mock.lastCall![2]!.examples!.some(example => example.meta === 'renamed-field')).toBe(true)
-    expect([...mock.codeBlockRenderers.keys()]).toEqual(['surfing'])
-    dispose()
-    expect(mock.codeBlockRenderers.size).toBe(0)
-  })
-
-  it('coalesces provider changes during hydration and ignores pending results after disposal', async () => {
-    const mock = createMockValleyApi()
-    initRuntime(mock.api)
-    let filesChanged: (path: string) => void = () => {}
-    vi.spyOn(mock.api.data.files, 'onChanged').mockImplementation(listener => { filesChanged = listener; return () => {} })
-    const registerFence = vi.spyOn(mock.api.markdown, 'registerCodeBlockRenderer')
-    let resolve!: (entries: Awaited<ReturnType<typeof mock.api.data.files.list>>) => void
-    const list = vi.spyOn(mock.api.data.files, 'list').mockImplementationOnce(() => new Promise(done => { resolve = done }))
-    const dispose = registerWebFences()
-    await waitFor(() => expect(resolve).toBeTypeOf('function'))
-    for (let index = 0; index < 20; index++) filesChanged('embeds/youtube/provider.json')
-    resolve([])
-    await waitFor(() => expect(registerFence).toHaveBeenCalledTimes(2))
-    expect(list).toHaveBeenCalledTimes(2)
-    let release!: (entries: Awaited<ReturnType<typeof mock.api.data.files.list>>) => void
-    list.mockImplementationOnce(() => new Promise(done => { release = done }))
-    filesChanged('embeds/x/provider.json')
-    await waitFor(() => expect(release).toBeTypeOf('function'))
-    dispose()
-    release([])
-    await tick()
-    expect(mock.codeBlockRenderers.size).toBe(0)
-    expect(list).toHaveBeenCalledTimes(3)
-  })
-
-  it('chooses a unique provider selector independently of other fence owners', async () => {
-    const mock = createMockValleyApi({ codeBlockClaims: [{ language: 'custom', owner: { kind: 'plugin', pluginId: 'another-owner' } }] })
-    initRuntime(mock.api)
-    expect(await createCustomEmbedProvider()).toMatchObject({ id: 'custom', language: 'custom' })
-    expect(await createCustomEmbedProvider()).toMatchObject({ id: 'custom-2', language: 'custom-2' })
   })
 
   it('forwards web-navigator new-tab intent to workspace placement', async () => {
@@ -713,7 +423,6 @@ describe('web plugin', () => {
       await expect(run('delete-profile', { profileId: 'default' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
       await expect(run('delete-profile', { profileId: 'missing' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
       await expect(run('clear-history', { profileId: 'missing' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
-      await expect(run('customize-embed-provider', { id: 'missing' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
       for (const effect of effects) expect(effect).not.toHaveBeenCalled()
       expect(store.getSnapshot().profiles).toEqual(before)
     } finally { dispose() }
@@ -858,103 +567,6 @@ describe('web plugin', () => {
       await expect(run('delete-profile', { profileId: created.value.id })).rejects.toMatchObject({ code: 'EFFECT_UNVERIFIED', outcome: 'unknown' })
       expect(getStore()!.getSnapshot().profiles.some(profile => profile.id === created.value.id)).toBe(false)
     } finally { dispose() }
-  })
-
-  it('exposes embed provider discovery and guarded create/customize actions through commands', async () => {
-    const mock = createMockValleyApi()
-    const off = register(mock.api)
-    try {
-      const listed = await mock.api.commands.executeOwn('list-embed-providers')
-      expect(listed).toMatchObject({ ok: true, value: { providers: expect.arrayContaining([expect.objectContaining({ id: 'youtube' })]) } })
-      const customized = await mock.api.commands.executeOwn('customize-embed-provider', { id: 'youtube' })
-      expect(customized).toMatchObject({ ok: true, value: { provider: { id: 'youtube' } } })
-      const created = await mock.api.commands.executeOwn('create-embed-provider')
-      expect(created).toMatchObject({ ok: true, value: { provider: { id: 'custom' } } })
-      expect(await mock.api.commands.executeOwn('customize-embed-provider', { id: 'missing' })).toMatchObject({ ok: false })
-    } finally { off() }
-  })
-
-  it('undoes and redoes embed provider create/customize routes to the exact prior files and refuses over newer edits', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
-    const dispose = register(mock.api)
-    try {
-      type Revert = { run(): Promise<void>; reapply(): Promise<void> } | null
-      const command = (id: string) => mock.commands.find(entry => entry.id === id || entry.id.endsWith(`:${id}`))!
-      const run = async (id: string, input?: unknown) => await command(id).run(command(id).input ? command(id).input!.parse(input) : input, { caller: 'agent' }) as unknown as { value: { provider: EmbedProvider }; revert: Revert }
-      const read = async (path: string): Promise<Array<[string, string | null]>> => (await Promise.all((await mock.api.data.files.list(path)).map(async entry => entry.isDirectory ? read(`${path}/${entry.name}`) : [[`${path}/${entry.name}`, await mock.api.data.files.readText(`${path}/${entry.name}`)] as [string, string | null]]))).flat()
-      const files = async () => Object.fromEntries(await read('embeds'))
-      const empty = await files()
-      const created = await run('create-embed-provider')
-      const afterCreate = await files()
-      await created.revert!.run()
-      expect(await files()).toEqual(empty)
-      await created.revert!.reapply()
-      expect(await files()).toEqual(afterCreate)
-      const listed = await mock.api.backend.call<EmbedProviderConfiguration>('providers.list', {})
-      await mock.api.backend.call('providers.set', { provider: { ...created.value.provider, displayName: 'Edited later' }, expected: { ...listed.revisions.custom, catalog: listed.catalogRevision } })
-      const edited = await files()
-      await expect(created.revert!.run()).rejects.toMatchObject({ code: 'REVISION_CONFLICT', outcome: 'not-applied' })
-      expect(await files()).toEqual(edited)
-      const customized = await run('customize-embed-provider', { id: 'youtube' })
-      const afterCustomize = await files()
-      await customized.revert!.run()
-      expect(await files()).toEqual(edited)
-      await customized.revert!.reapply()
-      expect(await files()).toEqual(afterCustomize)
-      expect((await run('customize-embed-provider', { id: 'youtube' })).revert).toBeNull()
-      expect(await files()).toEqual(afterCustomize)
-    } finally { dispose() }
-  })
-
-  it('offers no embed provider undo when deleting would not restore the exact prior bytes', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
-    const dispose = register(mock.api)
-    try {
-      const command = (id: string) => mock.commands.find(entry => entry.id === id || entry.id.endsWith(`:${id}`))!
-      const run = async (id: string, input?: unknown) => await command(id).run(command(id).input ? command(id).input!.parse(input) : input, { caller: 'agent' }) as unknown as { revert: unknown }
-      await mock.api.data.files.writeTextGuarded('embeds/youtube/renderer.tsx', '', null)
-      expect((await run('customize-embed-provider', { id: 'youtube' })).revert).toBeNull()
-      await mock.api.data.files.writeTextGuarded('embeds/x/provider.json', '', null)
-      expect((await run('customize-embed-provider', { id: 'x' })).revert).toBeNull()
-      const catalog = await mock.api.data.files.readTextBaseline('embeds/catalog.json')
-      await mock.api.data.files.writeTextGuarded('embeds/catalog.json', `${JSON.stringify(JSON.parse(catalog!.content), null, 2)}\n`, catalog!.baseline)
-      expect((await run('create-embed-provider')).revert).toBeNull()
-    } finally { dispose() }
-  })
-
-  it('refuses embed provider undo and redo after a realm switch before reaching any backend', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' }, realm: { path: '/mock/forest', name: 'forest', displayName: 'forest' } })
-    const dispose = register(mock.api)
-    try {
-      const command = mock.commands.find(entry => entry.id === 'create-embed-provider' || entry.id.endsWith(':create-embed-provider'))!
-      const created = await command.run(undefined, { caller: 'agent' }) as unknown as { revert: { run(): Promise<void>; reapply(): Promise<void> } }
-      const call = vi.spyOn(mock.api.backend, 'call')
-      const after = await mock.api.data.files.readText('embeds/custom/provider.json')
-      mock.emitState({ realm: { path: '/mock/other', name: 'other', displayName: 'other' } })
-      const refusal = { code: 'OWNER_CHANGED', outcome: 'not-applied', message: 'The realm changed since this action ran, so it can’t be undone or redone here.' }
-      await expect(created.revert.run()).rejects.toMatchObject(refusal)
-      await expect(created.revert.reapply()).rejects.toMatchObject(refusal)
-      expect(call).not.toHaveBeenCalled()
-      expect(after).toBeTruthy()
-      expect(await mock.api.data.files.readText('embeds/custom/provider.json')).toBe(after)
-    } finally { dispose() }
-  })
-
-  it('never replaces a provider created by another owner between discovery and file creation', async () => {
-    const mock = createMockValleyApi()
-    initRuntime(mock.api)
-    const original = mock.api.data.files.writeTextGuarded.bind(mock.api.data.files)
-    const write = vi.spyOn(mock.api.data.files, 'writeTextGuarded')
-    let raced = false
-    write.mockImplementation(async (path, content, baseline) => {
-      if (!raced && path.endsWith('/provider.json')) {
-        raced = true
-        await original(path, 'Externally created provider', null)
-      }
-      return original(path, content, baseline)
-    })
-    await expect(createCustomEmbedProvider()).rejects.toThrow('changed')
-    expect(await mock.api.data.files.readText('embeds/custom/provider.json')).toBe('Externally created provider')
   })
 
   it('enforces the normal-profile invariant through the plugin command API', async () => {
@@ -1984,26 +1596,5 @@ describe('plain click opens in the same tab, Mod or middle click in a new tab', 
     expect(openMainTab.mock.calls[0][0]).toEqual({ instanceId: expect.any(String), title: 'https://history.example/' })
     cleanup()
     dispose()
-  })
-
-  it('opens an embedded page in place and in a new tab on Mod or middle click', async () => {
-    vi.stubGlobal('IntersectionObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} takeRecords(): IntersectionObserverEntry[] { return [] } })
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
-    const dispose = register(mock.api)
-    await waitFor(() => expect(mock.codeBlockRenderers.get('surfing')).toBeDefined())
-    const el = document.createElement('div')
-    document.body.appendChild(el)
-    const offEmbed = mock.codeBlockRenderers.get('surfing')!('https://example.com/survey', el, { path: 'Research/Embed Demo.md', meta: null })
-    const open = el.querySelector('.web-fence-bar button')!
-    const openMainTab = vi.mocked(mock.api.workspace.openMainTab)
-    openMainTab.mockClear()
-    fireEvent.click(open)
-    fireEvent.click(open, { metaKey: true })
-    auxClick(open)
-    expect(openMainTab.mock.calls.map(([options]) => options?.newTab)).toEqual([undefined, true, true])
-    if (typeof offEmbed === 'function') offEmbed()
-    el.remove()
-    await dispose()
-    vi.unstubAllGlobals()
   })
 })

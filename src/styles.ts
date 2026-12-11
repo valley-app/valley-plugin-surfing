@@ -99,7 +99,6 @@ const CSS = `
    shared control-token contract — a local frame would win the cascade (this sheet is
    injected after the bundle) and drift the page away from every other one. */
 .web-settings { min-width:0; }
-.web-embed-errors { margin:8px 0; padding:8px 10px; border:1px solid var(--negative-color); border-radius:7px; color:var(--negative-color); font-size:0.6875rem; overflow-wrap:anywhere; }
 .web-adblock-list-row, .web-adblock-frequency-row, .web-profile-stats-row { flex-direction:column; align-items:stretch; gap:var(--space-3); }
 .web-adblock-rules { display:flex; flex-direction:column; gap:var(--space-2); width:100%; min-width:0; }
 .web-adblock-rule.settings-row-control { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:var(--space-2); width:100%; min-width:0; }

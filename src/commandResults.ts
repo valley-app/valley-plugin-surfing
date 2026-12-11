@@ -20,9 +20,6 @@ function backend(id: string, ...path: string[]): Record<string, unknown> {
 }
 const profile = backend('profiles.list', 'properties', 'profiles', 'items')
 const history = backend('history.list', 'properties', 'pages', 'items')
-const providerConfiguration = backend('providers.list')
-;(providerConfiguration.properties as Record<string, unknown>).rendererStamp = text
-const provider = backend('providers.create', 'properties', 'provider')
 const tab = object({ instanceId: text, url: text, title: text })
 const opened = object({ instanceId: text, url: text, title: text }, ['instanceId', 'url'])
 const action = { anyOf: [object({ info: text }), object({ done: { const: true } })] }
@@ -37,7 +34,6 @@ export const surfingCommandResults: Record<string, Record<string, unknown>> = {
   'create-profile': profile, 'delete-profile': profileId, 'clear-history': profileId, 'clear-browser-data': profileId, 'read-history': array(history),
   'save-page': object({ profileId: text, kind: { enum: ['favorite', 'reading'] }, url: text }), 'remove-page': object({ profileId: text, kind: { enum: ['favorite', 'reading'] }, url: text }),
   'list-saved-pages': object({ rows: array(saved, 1000), revisions: array(count, 1000), cursor: text, revision: count }, ['rows', 'revision']),
-  'list-embed-providers': providerConfiguration, 'create-embed-provider': object({ provider, path: text }), 'customize-embed-provider': object({ provider, path: text }),
   'browser-list-tabs': object({ tabs: array(tab) }), 'browser-open-tab': opened,
   'browser-snapshot': object({ url: text, title: text, count, text: { type: 'string', maxLength: 1048576 }, elements: array(object({ ref: count, role: text, name: text, value: text, disabled: { type: 'boolean' }, inViewport: { type: 'boolean' } }, ['ref', 'role', 'name'])) }),
   'browser-read-page': object({ text: { type: 'string', maxLength: 1048576 } }),

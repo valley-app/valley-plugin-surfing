@@ -24,11 +24,6 @@ const bindings: Record<string, Binding> = {
     "method": "command.history.list",
     "wrap": false,
     "effect": "read"
-  },
-  "providers.list": {
-    "method": "command.providers.list",
-    "wrap": false,
-    "effect": "read"
   }
 }
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
