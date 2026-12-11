@@ -15,7 +15,7 @@ const CACHE_KEY_LIMIT = 256
 const CACHE_VALUE_LIMIT = 1024 * 1024
 const RENDER_TIMEOUT_MS = 30_000
 const RENDER_SETTLE_MS = 750
-export const FETCH_DEFAULT_CHARS = 12_000
+const FETCH_DEFAULT_CHARS = 12_000
 export const FETCH_MAX_CHARS = 50_000
 
 export type WebFetchMode = 'fetch' | 'rendered'
@@ -48,7 +48,7 @@ const FAILURE_TEXT: Record<WebFetchErrorCode, string> = {
   render: 'The page could not be loaded in a browser tab.'
 }
 
-export class WebFetchError extends Error {
+class WebFetchError extends Error {
   constructor(readonly code: WebFetchErrorCode, detail?: string) {
     super(code === 'network' || code === 'render' ? `${FAILURE_TEXT[code]}${detail ? ` ${detail}` : ''}` : FAILURE_TEXT[code])
   }

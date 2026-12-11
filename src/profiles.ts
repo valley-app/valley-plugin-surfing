@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS: WebSettings = {
   openWebsiteOnNewTab: true
 }
 
-export function defaultProfile(): WebProfile {
+function defaultProfile(): WebProfile {
   return {
     id: DEFAULT_PROFILE_ID,
     name: 'Default',
@@ -235,7 +235,7 @@ export function formatHistoryTimestamp(ts: number, dateFormat: string, timeForma
 
 export type TimelineGroupKey = 'morning' | 'afternoon' | 'evening' | 'yesterday' | 'week' | 'month' | 'year' | 'threeYears' | 'past'
 
-export const TIMELINE_GROUP_ORDER: TimelineGroupKey[] = [
+const TIMELINE_GROUP_ORDER: TimelineGroupKey[] = [
   'morning',
   'afternoon',
   'evening',

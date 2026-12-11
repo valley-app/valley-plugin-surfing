@@ -8,7 +8,7 @@ const schema = z.object({
   expected: z.object({ size: z.number().int().nonnegative(), mtimeMs: z.number().finite() }).strict().optional()
 }).strict()
 
-export async function readArchiveChunk(api: PluginBackendApi, raw: unknown, cancellation: PluginBackendOperationContext['cancellation']): Promise<ArchiveReadResult | { error: ArchiveFailure }> {
+async function readArchiveChunk(api: PluginBackendApi, raw: unknown, cancellation: PluginBackendOperationContext['cancellation']): Promise<ArchiveReadResult | { error: ArchiveFailure }> {
   const input = schema.parse(raw)
   cancellation.throwIfAborted()
   let handle: string | undefined

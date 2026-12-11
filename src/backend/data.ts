@@ -11,7 +11,7 @@ const visit = page.extend({ id: id.optional() }).strict()
 const folder = z.object({ id, name: z.string().trim().min(1).max(500), parentId: id.optional() }).strict()
 const profile = z.object({ id, name: z.string().min(1).max(500), createdAt: z.number().nonnegative(), private: z.boolean().optional(), icon: z.string().max(128).optional(), hidden: z.boolean().optional(), adblockEnabled: z.boolean(), adblockRules: z.string().max(65536), adblockFrequency: z.number().int().min(0).max(3650) }).strict()
 const expected = z.object({ profiles: revision, adblock: revision }).strict()
-export const dataSchemas = {
+const dataSchemas = {
   'profiles.list': z.object({}).strict(),
   'profiles.set': z.object({ profiles: z.array(profile).min(2).max(1000), expected }).strict(),
   'profiles.create': z.object({ name: z.string().trim().min(1).max(500), expected }).strict(),
@@ -25,7 +25,7 @@ export const dataSchemas = {
   'history.delete': z.object({ profileId: id, ids: z.array(id).min(1).max(100000) }).strict(),
   'history.retitle': z.object({ profileId: id, id, title: z.string().max(8192) }).strict()
 }
-export const dataOutputSchemas = {
+const dataOutputSchemas = {
   profiles: z.object({ profiles: z.array(profile), revisions: expected, browserCleanupDeferred: z.array(id) }).strict(),
   pages: z.object({ pages: z.array(visit), revision }).strict(),
   saved: z.object({ pages: z.array(savedPage), folders: z.array(folder), revision }).strict(),
