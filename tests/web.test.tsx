@@ -1214,6 +1214,37 @@ describe('sidebar lists', () => {
     dispose()
   })
 
+  it('nests the Move to menu by folder: a folder with subfolders opens its own submenu, to any depth', async () => {
+    const { api, menus } = createMockValleyApi()
+    const dispose = register(api)
+    await tick()
+    const store = getStore()!
+    await store.toggleFavorite('default', { url: 'https://forest.example/', title: 'Forest', ts: 1 })
+    const craft = await store.createSavedFolder('default', 'favorite', 'Craft')
+    const animation = await store.createSavedFolder('default', 'favorite', 'Animation', craft)
+    const movies = await store.createSavedFolder('default', 'favorite', 'Movies', animation)
+    await store.createSavedFolder('default', 'favorite', 'Essays')
+    render(React.createElement(panelView(api)))
+    const row = (await screen.findByText('Forest')).closest('.web-list-row') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions' }))
+    await waitFor(() => expect(menus).toHaveLength(1))
+    type Item = { id?: string; type?: string; label?: string; checked?: boolean; submenu?: Item[]; onSelect?: () => void }
+    const shape = (items: Item[]): unknown[] => items.map((entry) => entry.type === 'separator' ? '—' : entry.submenu ? { [entry.label!]: shape(entry.submenu) } : entry.label)
+    const move = (menus[0] as Item[]).find((entry) => entry.id === 'move')!
+    expect(shape(move.submenu!)).toEqual(['Top level', '—', { Craft: ['Craft', '—', { Animation: ['Animation', '—', 'Movies'] }] }, 'Essays'])
+    expect(move.submenu![0].checked).toBe(true)
+    const into = move.submenu![2].submenu![2].submenu![2]
+    act(() => into.onSelect!())
+    await waitFor(() => expect(store.getSnapshot().favorites[0].folderId).toBe(movies))
+
+    const folderRow = screen.getByText('Craft').closest('.web-list-row') as HTMLElement
+    fireEvent.click(within(folderRow).getByRole('button', { name: 'More actions' }))
+    await waitFor(() => expect(menus).toHaveLength(2))
+    expect(shape((menus[1] as Item[]).find((entry) => entry.id === 'move')!.submenu!)).toEqual(['Top level', '—', 'Essays'])
+    cleanup()
+    dispose()
+  })
+
   it('gives a visit the title of its own page, not the title of the page before', async () => {
     vi.useFakeTimers()
     try {

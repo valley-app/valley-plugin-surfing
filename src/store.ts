@@ -69,7 +69,7 @@ export interface WebPageMetadata {
   language?: string
 }
 
-/** One assistant URL fetch shown live in the sidebar; kept in memory for the session only. */
+/** One assistant URL fetch in the sidebar: live while running, then kept in the plugin cache (`activity`). */
 export interface WebAgentActivity {
   id: string
   url: string
@@ -128,7 +128,27 @@ const PROFILE_ADBLOCK_DATASET = 'profile_adblock'
 const TABS_DATASET = 'tabs'
 /** Coalescing window for `setAdblock` pushes (ms) — see {@link WebStore.syncAdblock}. */
 const ADBLOCK_SYNC_DELAY = 250
-const AGENT_ACTIVITY_LIMIT = 50
+const AGENT_ACTIVITY_LIMIT = 500
+const ACTIVITY_NAMESPACE = 'activity'
+
+/** A recorded fetch read back from the cache, or null when it is not one. */
+function storedActivity(value: unknown): WebAgentActivity | null {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const text = (key: string): string | undefined => typeof v[key] === 'string' ? v[key] as string : undefined
+  const count = (key: string): number | undefined => typeof v[key] === 'number' && Number.isFinite(v[key]) ? v[key] as number : undefined
+  const id = text('id'), url = text('url'), ts = count('ts')
+  if (!id || !url || ts === undefined || (v.state !== 'done' && v.state !== 'error') || (v.mode !== 'fetch' && v.mode !== 'rendered')) return null
+  return {
+    id, url, ts, title: text('title') ?? '', mode: v.mode, state: v.state,
+    ...(v.status === null || typeof v.status === 'number' ? { status: v.status as number | null } : {}),
+    ...(text('contentType') ? { contentType: text('contentType') } : {}),
+    ...(count('bytes') === undefined ? {} : { bytes: count('bytes') }),
+    ...(count('durationMs') === undefined ? {} : { durationMs: count('durationMs') }),
+    ...(typeof v.cached === 'boolean' ? { cached: v.cached } : {}),
+    ...(v.error === null || typeof v.error === 'string' ? { error: v.error as WebFetchErrorCode | null } : {})
+  }
+}
 const PAGE_METADATA_SCRIPT = `(() => {
   const content = (...selectors) => {
     for (const selector of selectors) {
@@ -231,6 +251,11 @@ export class WebStore {
   private savedWrites: Promise<void> = Promise.resolve()
   private listLoads = new Map<string, Promise<void>>()
   private historyWriteQueue: Promise<void> = Promise.resolve()
+  private activityWrites: Promise<void> = Promise.resolve()
+  private activityLoaded = false
+  private activityPending = new Set<string>()
+  /** Each recorded fetch's cache key (its time first, so the keys sort oldest first). */
+  private activityKeys = new Map<string, string>()
   private lastHistoryTs = new Map<string, number>()
   /** Each tab's latest recorded visit, so the page title that arrives after the URL lands on that visit. */
   private tabVisits = new Map<string, { profileId: string; id: string; url: string }>()
@@ -390,6 +415,7 @@ export class WebStore {
   loadConfig(): Promise<void> {
     if (this.disposed) return Promise.resolve()
     if (this.profileLoad) return this.profileLoad
+    if (!this.activityLoaded) { this.activityLoaded = true; void this.loadAgentActivity().catch((error: unknown) => console.error(error)) }
     const loading = this.trackGuestWork(this.readConfig()).finally(() => { if (this.profileLoad === loading) this.profileLoad = undefined })
     this.profileLoad = loading
     return loading
@@ -925,7 +951,7 @@ export class WebStore {
     })
   }
 
-  // ── Assistant activity (session-only, never persisted) ────────────────────
+  // ── Assistant activity: running fetches live here, finished ones in `agent_fetches` ──
   beginAgentActivity(entry: { url: string; mode: WebFetchMode; title: string }): string {
     const id = `fetch-${Date.now().toString(36)}-${(counter++).toString(36)}`
     this.setSnap({ agentActivity: [{ id, ...entry, state: 'running' as const, ts: Date.now() }, ...this.snap.agentActivity].slice(0, AGENT_ACTIVITY_LIMIT) })
@@ -937,14 +963,79 @@ export class WebStore {
       state: 'done', url: page.url, title: page.title || hostOf(page.url), status: page.status, contentType: page.contentType,
       bytes: page.bytes, durationMs: page.durationMs, cached: page.cached, instanceId: page.instanceId
     })
+    this.recordAgentActivity(id)
   }
 
   failAgentActivity(id: string, error: WebFetchErrorCode | null, durationMs: number): void {
     this.updateAgentActivity(id, { state: 'error', error, durationMs })
+    this.recordAgentActivity(id)
   }
 
-  clearAgentActivity(): void {
+  /** Read the recorded fetches and keep the running ones (and those still being written) on top. */
+  async loadAgentActivity(): Promise<void> {
+    await this.activityWrites
+    const { keys } = await this.api.cache.keys(ACTIVITY_NAMESPACE, { limit: 1000 })
+    const values = await Promise.all(keys.map((key) => this.api.cache.get<unknown>(ACTIVITY_NAMESPACE, key).catch(() => undefined)))
+    if (this.disposed) return
+    this.activityKeys.clear()
+    const recorded: WebAgentActivity[] = []
+    values.forEach((value, i) => {
+      const entry = storedActivity(value)
+      if (!entry) return
+      this.activityKeys.set(entry.id, keys[i])
+      recorded.push(entry)
+    })
+    // Keys sort oldest first; newest first keeps fetches of the same millisecond in the order they ran.
+    recorded.reverse()
+    const stored = new Set(recorded.map((entry) => entry.id))
+    const live = this.snap.agentActivity.filter((entry) => entry.state === 'running' || (this.activityPending.has(entry.id) && !stored.has(entry.id)))
+    const tabs = new Map(this.snap.agentActivity.flatMap((entry) => entry.instanceId ? [[entry.id, entry.instanceId] as const] : []))
+    this.setSnap({
+      agentActivity: [...live, ...recorded.map((entry) => tabs.has(entry.id) ? { ...entry, instanceId: tabs.get(entry.id) } : entry)]
+        .sort((a, b) => b.ts - a.ts)
+        .slice(0, AGENT_ACTIVITY_LIMIT)
+    })
+  }
+
+  async clearAgentActivity(): Promise<void> {
+    await this.activityWrites
+    await this.api.cache.clear({ namespace: ACTIVITY_NAMESPACE })
+    this.activityKeys.clear()
     this.setSnap({ agentActivity: this.snap.agentActivity.filter((entry) => entry.state === 'running') })
+  }
+
+  /** Delete single assistant fetches (or a whole group) by their IDs. */
+  async deleteAgentActivity(ids: string[]): Promise<void> {
+    const wanted = new Set(ids.filter(Boolean))
+    if (!wanted.size) return
+    this.setSnap({ agentActivity: this.snap.agentActivity.filter((entry) => entry.state === 'running' || !wanted.has(entry.id)) })
+    await this.activityWrites
+    await Promise.all([...wanted].map(async (id) => {
+      const key = this.activityKeys.get(id)
+      if (!key) return
+      this.activityKeys.delete(id)
+      await this.api.cache.delete(ACTIVITY_NAMESPACE, key)
+    }))
+  }
+
+  /** Keep a finished fetch in the plugin cache (read commands may write there), dropping the oldest past the limit. */
+  private recordAgentActivity(id: string): void {
+    const entry = this.snap.agentActivity.find((value) => value.id === id)
+    if (!entry || entry.state === 'running' || !/^https?:/i.test(entry.url)) return
+    const { instanceId: _tab, ...record } = entry
+    const key = `${Math.floor(entry.ts).toString(36).padStart(10, '0')}-${id}`
+    this.activityPending.add(id)
+    this.activityWrites = this.activityWrites
+      .then(async () => {
+        await this.api.cache.set(ACTIVITY_NAMESPACE, key, record)
+        this.activityKeys.set(id, key)
+        const { keys } = await this.api.cache.keys(ACTIVITY_NAMESPACE, { limit: 1000 })
+        const overflow = keys.length - AGENT_ACTIVITY_LIMIT
+        if (overflow > 0) await Promise.all(keys.slice(0, overflow).map((old) => this.api.cache.delete(ACTIVITY_NAMESPACE, old)))
+      })
+      // Like the fetch cache, the list never makes a fetch fail: an entry the cache refuses stays for this session only.
+      .catch(() => {})
+      .finally(() => { this.activityPending.delete(id) })
   }
 
   private updateAgentActivity(id: string, patch: Partial<WebAgentActivity>): void {

@@ -275,15 +275,15 @@ function timelineGroupKey(ts: number, now: number): TimelineGroupKey {
  *  morning/afternoon/evening, Yesterday, Last week/month/year/3 years, Past) in
  *  chronological-bucket order, skipping empty buckets. `history` is expected
  *  newest-first; order within a bucket is preserved. */
-export function groupHistory(history: SavedPage[], now = Date.now()): { key: TimelineGroupKey; items: SavedPage[] }[] {
-  const buckets = new Map<TimelineGroupKey, SavedPage[]>()
+export function groupHistory<T extends { ts: number }>(history: T[], now = Date.now()): { key: TimelineGroupKey; items: T[] }[] {
+  const buckets = new Map<TimelineGroupKey, T[]>()
   for (const p of history) {
     const key = timelineGroupKey(p.ts, now)
     const list = buckets.get(key)
     if (list) list.push(p)
     else buckets.set(key, [p])
   }
-  return TIMELINE_GROUP_ORDER.filter((key) => buckets.has(key)).map((key) => ({ key, items: buckets.get(key) as SavedPage[] }))
+  return TIMELINE_GROUP_ORDER.filter((key) => buckets.has(key)).map((key) => ({ key, items: buckets.get(key) as T[] }))
 }
 
 /** Merge a plugin-settings record onto the defaults (tolerant). */

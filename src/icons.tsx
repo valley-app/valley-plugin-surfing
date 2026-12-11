@@ -90,6 +90,13 @@ export const FolderIcon = (p: IconProps): ReactElement => (
   </Svg>
 )
 
+export const FolderOpenIcon = (p: IconProps): ReactElement => (
+  <Svg {...p}>
+    <path d="M3 17V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1" />
+    <path d="M3 17l2.4-5.6A2 2 0 0 1 7.2 10H20a1 1 0 0 1 .9 1.4l-2.5 5.4A2 2 0 0 1 16.6 18H4a1 1 0 0 1-1-1Z" />
+  </Svg>
+)
+
 export const FolderPlusIcon = (p: IconProps): ReactElement => (
   <Svg {...p}>
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />

@@ -34,7 +34,18 @@ export function createMockValleyApi(options: Parameters<typeof createApi>[0] = {
       if (key.length > 256 || new TextEncoder().encode(json).length > 1024 * 1024) throw new Error('Cache value rejected')
       cacheEntries.set(`${namespace}\n${key}`, { json, expiresAt: options?.ttlMs ? Date.now() + options.ttlMs : Infinity })
     }),
-    delete: vi.fn(async (namespace: string, key: string) => { cacheEntries.delete(`${namespace}\n${key}`) })
+    delete: vi.fn(async (namespace: string, key: string) => cacheEntries.delete(`${namespace}\n${key}`)),
+    keys: vi.fn(async (namespace: string, options?: { prefix?: string; limit?: number }) => {
+      const limit = options?.limit ?? 100, prefix = `${namespace}\n${options?.prefix ?? ''}`
+      const keys = [...cacheEntries].filter(([key, entry]) => key.startsWith(prefix) && entry.expiresAt > Date.now()).map(([key]) => key.slice(namespace.length + 1)).sort()
+      return { keys: keys.slice(0, limit), more: keys.length > limit }
+    }),
+    clear: vi.fn(async (scope?: { namespace?: string }) => {
+      if (scope?.namespace === undefined) throw new Error('No cache service installed in this test')
+      const keys = [...cacheEntries.keys()].filter((key) => key.startsWith(`${scope.namespace}\n`))
+      keys.forEach((key) => cacheEntries.delete(key))
+      return { deleted: keys.length }
+    })
   })
   const rpc = { emit: () => {} }, data = createDataOwner({ data: mock.api.data, rpc }, undefined, true)
   vi.mocked(mock.api.backend.call).mockImplementation(async (method, input) => {

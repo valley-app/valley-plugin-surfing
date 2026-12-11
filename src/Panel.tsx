@@ -15,7 +15,7 @@ import {
   type TimelineGroupKey,
   type WebProfile
 } from './profiles'
-import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, FolderPlusIcon, GlobeIcon, IncognitoIcon, CollapseAllIcon, ExpandAllIcon, MoreIcon, OpenTabIcon, PencilIcon, PlusIcon, ProfileMark, TrashIcon } from './icons'
+import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, GlobeIcon, IncognitoIcon, CollapseAllIcon, ExpandAllIcon, MoreIcon, OpenTabIcon, PencilIcon, PlusIcon, ProfileMark, TrashIcon } from './icons'
 import { faviconFor, subscribeFavicons } from './favicons'
 import { openProfileSettings } from './Settings'
 import { uiText } from './localization'
@@ -140,6 +140,8 @@ const ToolButton: FC<{ label: string; disabled?: boolean; danger?: boolean; onCl
 
 /** Timeline groups the user folded away in this window. */
 const collapsedGroups = new Set<TimelineGroupKey>()
+/** Assistant groups folded away in this window, apart from the Timeline's. */
+const collapsedActivity = new Set<TimelineGroupKey>()
 
 function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
@@ -159,15 +161,55 @@ function activityDetail(entry: WebAgentActivity): string {
   ].filter(Boolean).join(' · ')
 }
 
-const ActivityRow: FC<{ entry: WebAgentActivity; onOpen: (e: React.MouseEvent) => void }> = ({ entry, onOpen }) => (
-  <div className={`web-list-row web-activity-row is-${entry.state}`}>
+const ActivityRow: FC<{
+  entry: WebAgentActivity
+  timestamp: string
+  onOpen: (e: React.MouseEvent) => void
+  onDelete?: () => void
+  onMenu: (e: React.MouseEvent) => void
+}> = ({ entry, timestamp, onOpen, onDelete, onMenu }) => (
+  <div className={`web-list-row web-activity-row is-${entry.state}`} onContextMenu={onMenu}>
     <span className="web-activity-mark" aria-label={uiText(`surfing.activity.state.${entry.state}`)}>
       {entry.state === 'running' ? <span className="web-activity-spinner" /> : entry.state === 'done' ? <CheckIcon /> : <FailedIcon />}
     </span>
     <button className="web-list-open" onClick={onOpen} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onOpen(e) } }}>
       <span className="web-list-title">{entry.state === 'running' ? hostOf(entry.url) : entry.title || entry.url}</span>
-      <span className="web-list-url">{activityDetail(entry)}</span>
+      <span className="web-list-url">
+        {entry.state !== 'running' && <span className="web-list-ts">{timestamp} · </span>}
+        {activityDetail(entry)}
+      </span>
     </button>
+    {onDelete && (
+      <button className="web-list-remove" title={uiText('surfing.activity.deleteEntry')} aria-label={uiText('surfing.activity.deleteEntry')} onClick={onDelete}>
+        ×
+      </button>
+    )}
+  </div>
+)
+
+/** A collapsible time group (This morning, Yesterday, …) shared by the Timeline and the Assistant list. */
+const TimeGroup: FC<{
+  label: string
+  count: number
+  collapsed: boolean
+  deleteLabel: string
+  onToggle: () => void
+  onDelete: () => void
+  onMenu: (e: React.MouseEvent) => void
+  children: ReactNode
+}> = ({ label, count, collapsed, deleteLabel, onToggle, onDelete, onMenu, children }) => (
+  <div className="web-group">
+    <div className="web-group-label" onContextMenu={onMenu}>
+      <button className="web-group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
+        <ChevronRightIcon className={`web-folder-chevron${collapsed ? '' : ' is-open'}`} />
+        <span className="web-group-name">{label}</span>
+        <span className="web-group-count">{count}</span>
+      </button>
+      <button className="web-group-delete" title={deleteLabel} aria-label={deleteLabel} onClick={onDelete}>
+        <TrashIcon />
+      </button>
+    </div>
+    {!collapsed && children}
   </div>
 )
 
@@ -348,22 +390,6 @@ const storeItem = (item: SavedItem): { type: 'page'; url: string } | { type: 'fo
 /** Folders open in this window stay open while the sidebar switches lists. */
 const expandedFolders = new Set<string>()
 
-/** Each folder's path from the top level ("Work / Reading"), for the Move to menu. */
-function folderPaths(folders: SavedFolder[]): Map<string, string> {
-  const byId = new Map(folders.map((f) => [f.id, f]))
-  const paths = new Map<string, string>()
-  for (const folder of folders) {
-    const names: string[] = []
-    const seen = new Set<string>()
-    for (let at: SavedFolder | undefined = folder; at && !seen.has(at.id); at = at.parentId ? byId.get(at.parentId) : undefined) {
-      seen.add(at.id)
-      names.unshift(at.name)
-    }
-    paths.set(folder.id, names.join(' / '))
-  }
-  return paths
-}
-
 /**
  * Favorites or Reading list as a folder tree: folders (nested to any depth) list
  * before pages at every level. Rows drag onto a folder to move into it, or above
@@ -463,13 +489,27 @@ const SavedTree: FC<{
     e.preventDefault()
     e.stopPropagation()
     const rect = fromButton ? e.currentTarget.getBoundingClientRect() : null
-    const paths = folderPaths(folders)
     const blocked = item.type === 'folder' ? folderFamily(folders, item.folder.id) : new Set<string>()
     const current = itemParent(item)
-    const targets = [
-      { id: 'move:', label: uiText('surfing.saved.topLevel'), parentId: undefined as string | undefined, icon: kind === 'favorite' ? <StarIcon /> : <EyeglassesIcon /> },
-      ...folders.filter((f) => !blocked.has(f.id)).map((f) => ({ id: `move:${f.id}`, label: paths.get(f.id) ?? f.name, parentId: f.id as string | undefined, icon: <FolderIcon /> }))
-    ]
+    const target = (id: string, label: string, parentId: string | undefined, icon: ReactNode): UiMenuItem => ({
+      id,
+      label,
+      icon,
+      type: 'radio' as const,
+      checked: parentId === current,
+      onSelect: () => { if (parentId !== current) move(item, parentId, Number.MAX_SAFE_INTEGER) }
+    })
+    // A folder with subfolders opens its own submenu: the folder itself first, then its children, to any depth.
+    const listed = new Set<string>()
+    const folderTargets = (parentId: string | undefined): UiMenuItem[] => folders
+      .filter((f) => f.parentId === parentId && !blocked.has(f.id) && !listed.has(f.id))
+      .map((f) => {
+        listed.add(f.id)
+        const children = folderTargets(f.id)
+        if (!children.length) return target(`move:${f.id}`, f.name, f.id, <FolderIcon />)
+        return { id: `into:${f.id}`, label: f.name, icon: <FolderIcon />, submenu: [target(`move:${f.id}`, f.name, f.id, <FolderOpenIcon />), { type: 'separator' as const }, ...children] }
+      })
+    const topLevel = folderTargets(undefined)
     const items: UiMenuItem[] = [
       ...(item.type === 'page'
         ? [{ id: 'open', label: uiText('surfing.saved.openNewTab'), icon: <OpenTabIcon />, onSelect: () => { store?.openUrl(item.page.url, item.page.title) } }]
@@ -479,14 +519,10 @@ const SavedTree: FC<{
         id: 'move',
         label: uiText('surfing.saved.moveTo'),
         icon: <FolderIcon />,
-        submenu: targets.map((target) => ({
-          id: target.id,
-          label: target.label,
-          icon: target.icon,
-          type: 'radio' as const,
-          checked: target.parentId === current,
-          onSelect: () => { if (target.parentId !== current) move(item, target.parentId, Number.MAX_SAFE_INTEGER) }
-        }))
+        submenu: [
+          target('move:', uiText('surfing.saved.topLevel'), undefined, kind === 'favorite' ? <StarIcon /> : <EyeglassesIcon />),
+          ...(topLevel.length ? [{ type: 'separator' as const }, ...topLevel] : [])
+        ]
       },
       { type: 'separator' },
       { id: 'remove', label: uiText(item.type === 'page' ? 'auto.e963907dac5c' : 'surfing.folder.delete'), icon: <TrashIcon />, danger: true, onSelect: () => void remove(item) }
@@ -746,33 +782,64 @@ export const Panel: FC = () => {
     setEditing(`f:${id}`)
   }
 
-  const deleteGroup = async (key: TimelineGroupKey, items: SavedPage[]): Promise<void> => {
-    const ids = items.flatMap((entry) => entry.id ? [entry.id] : [])
+  /** The Timeline's or the Assistant list's group state and delete. */
+  const groupKind = (assistant: boolean) => assistant
+    ? { folded: collapsedActivity, prefix: 'surfing.activity', remove: (ids: string[]) => getStore()?.deleteAgentActivity(ids) }
+    : { folded: collapsedGroups, prefix: 'surfing.history', remove: (ids: string[]) => getStore()?.deleteHistoryEntries(activeId, ids) }
+
+  const deleteGroup = async (key: TimelineGroupKey, items: Array<{ id?: string; state?: string }>, assistant = false): Promise<void> => {
+    const ids = items.flatMap((entry) => entry.id && entry.state !== 'running' ? [entry.id] : [])
     if (!ids.length) return
+    const { prefix, remove } = groupKind(assistant)
     const choice = await api.ui.confirm({
       title: uiText('surfing.history.deleteGroupTitle', { p0: timelineGroupLabel(key) }),
-      message: uiText(ids.length === 1 ? 'surfing.history.deleteGroupMessageOne' : 'surfing.history.deleteGroupMessage', { p0: String(ids.length) }),
+      message: uiText(ids.length === 1 ? `${prefix}.deleteGroupMessageOne` : `${prefix}.deleteGroupMessage`, { p0: String(ids.length) }),
       actions: [
         { label: uiText('auto.77dfd2135f4d'), value: 'cancel', variant: 'ghost' },
         { label: uiText('auto.f6fdbe48dc54'), value: 'delete', variant: 'danger' }
       ]
     })
-    if (choice === 'delete') await getStore()?.deleteHistoryEntries(activeId, ids)
+    if (choice === 'delete') await remove(ids)
   }
 
-  const toggleGroup = (key: TimelineGroupKey): void => {
-    if (collapsedGroups.has(key)) collapsedGroups.delete(key)
-    else collapsedGroups.add(key)
+  const toggleGroup = (key: TimelineGroupKey, assistant = false): void => {
+    const { folded } = groupKind(assistant)
+    if (folded.has(key)) folded.delete(key)
+    else folded.add(key)
     redrawGroups()
   }
 
-  const groupMenu = (key: TimelineGroupKey, items: SavedPage[], e: React.MouseEvent): void => {
+  const groupMenu = (key: TimelineGroupKey, items: Array<{ id?: string; state?: string }>, e: React.MouseEvent, assistant = false): void => {
+    e.preventDefault()
+    const { folded } = groupKind(assistant)
+    void api.ui.openMenu([
+      { id: 'toggle', label: uiText(folded.has(key) ? 'surfing.history.expandAll' : 'surfing.history.collapseAll'), icon: folded.has(key) ? <ExpandAllIcon /> : <CollapseAllIcon />, onSelect: () => toggleGroup(key, assistant) },
+      { type: 'separator' },
+      { id: 'delete', label: uiText('surfing.history.deleteGroup'), icon: <TrashIcon />, danger: true, onSelect: () => void deleteGroup(key, items, assistant) }
+    ], { x: e.clientX, y: e.clientY })
+  }
+
+  const activityMenu = (entry: WebAgentActivity, e: React.MouseEvent): void => {
     e.preventDefault()
     void api.ui.openMenu([
-      { id: 'toggle', label: uiText(collapsedGroups.has(key) ? 'surfing.history.expandAll' : 'surfing.history.collapseAll'), icon: collapsedGroups.has(key) ? <ExpandAllIcon /> : <CollapseAllIcon />, onSelect: () => toggleGroup(key) },
-      { type: 'separator' },
-      { id: 'delete', label: uiText('surfing.history.deleteGroup'), icon: <TrashIcon />, danger: true, onSelect: () => void deleteGroup(key, items) }
+      { id: 'open', label: uiText('surfing.saved.openNewTab'), icon: <OpenTabIcon />, onSelect: () => { getStore()?.openUrl(entry.url, entry.title) } },
+      ...(entry.state !== 'running' ? [
+        { type: 'separator' as const },
+        { id: 'delete', label: uiText('surfing.activity.deleteEntry'), icon: <TrashIcon />, danger: true, onSelect: () => void getStore()?.deleteAgentActivity([entry.id]) }
+      ] : [])
     ], { x: e.clientX, y: e.clientY })
+  }
+
+  const clearActivity = async (): Promise<void> => {
+    const choice = await api.ui.confirm({
+      title: uiText('surfing.activity.clearTitle'),
+      message: uiText('surfing.activity.clearMessage'),
+      actions: [
+        { label: uiText('auto.77dfd2135f4d'), value: 'cancel', variant: 'ghost' },
+        { label: uiText('auto.719ea396ad92'), value: 'clear', variant: 'danger' }
+      ]
+    })
+    if (choice === 'clear') await getStore()?.clearAgentActivity()
   }
 
   const historyMenu = (page: SavedPage, e: React.MouseEvent): void => {
@@ -800,6 +867,8 @@ export const Panel: FC = () => {
 
   const historyGroups = listKind === 'timeline' && !activeProfile?.private ? groupHistory(snap.history) : []
   const anyGroupOpen = historyGroups.some((group) => !collapsedGroups.has(group.key))
+  const activityGroups = listKind === 'assistant' ? groupHistory(snap.agentActivity) : []
+  const anyActivityOpen = activityGroups.some((group) => !collapsedActivity.has(group.key))
   const savedKind: SavedKind | null = listKind === 'favorites' ? 'favorite' : listKind === 'reading' ? 'reading' : null
   const savedFolders = listKind === 'favorites' ? snap.favoriteFolders : snap.readingFolders
   const anyFolderOpen = savedFolders.some((folder) => expandedFolders.has(folder.id))
@@ -839,8 +908,22 @@ export const Panel: FC = () => {
         </ToolButton>
         <ToolButton label={uiText('surfing.history.clearAll')} danger onClick={() => void clearHistory()}><TrashIcon /></ToolButton>
       </>
-    ) : listKind === 'assistant' && snap.agentActivity.some((entry) => entry.state !== 'running') ? (
-      <ToolButton label={uiText('surfing.activity.clearAll')} danger onClick={() => getStore()?.clearAgentActivity()}><TrashIcon /></ToolButton>
+    ) : listKind === 'assistant' && activityGroups.length > 0 ? (
+      <>
+        <ToolButton
+          label={uiText(anyActivityOpen ? 'surfing.history.collapseAll' : 'surfing.history.expandAll')}
+          onClick={() => {
+            for (const group of activityGroups) {
+              if (anyActivityOpen) collapsedActivity.add(group.key)
+              else collapsedActivity.delete(group.key)
+            }
+            redrawGroups()
+          }}
+        >
+          {anyActivityOpen ? <CollapseAllIcon /> : <ExpandAllIcon />}
+        </ToolButton>
+        <ToolButton label={uiText('surfing.activity.clearAll')} danger disabled={!snap.agentActivity.some((entry) => entry.state !== 'running')} onClick={() => void clearActivity()}><TrashIcon /></ToolButton>
+      </>
     ) : null
 
   return (
@@ -903,23 +986,17 @@ export const Panel: FC = () => {
             <div className="web-empty">{uiText('auto.933f417e014a')}</div>
           ) : (
             historyGroups.map((group) => (
-              <div className="web-group" key={group.key}>
-                <div className="web-group-label" onContextMenu={(e) => groupMenu(group.key, group.items, e)}>
-                  <button className="web-group-toggle" aria-expanded={!collapsedGroups.has(group.key)} onClick={() => toggleGroup(group.key)}>
-                    <ChevronRightIcon className={`web-folder-chevron${collapsedGroups.has(group.key) ? '' : ' is-open'}`} />
-                    <span className="web-group-name">{timelineGroupLabel(group.key)}</span>
-                    <span className="web-group-count">{group.items.length}</span>
-                  </button>
-                  <button
-                    className="web-group-delete"
-                    title={uiText('surfing.history.deleteGroup')}
-                    aria-label={uiText('surfing.history.deleteGroup')}
-                    onClick={() => void deleteGroup(group.key, group.items)}
-                  >
-                    <TrashIcon />
-                  </button>
-                </div>
-                {!collapsedGroups.has(group.key) && group.items.map((p, i) => (
+              <TimeGroup
+                key={group.key}
+                label={timelineGroupLabel(group.key)}
+                count={group.items.length}
+                collapsed={collapsedGroups.has(group.key)}
+                deleteLabel={uiText('surfing.history.deleteGroup')}
+                onToggle={() => toggleGroup(group.key)}
+                onDelete={() => void deleteGroup(group.key, group.items)}
+                onMenu={(e) => groupMenu(group.key, group.items, e)}
+              >
+                {group.items.map((p, i) => (
                   <HistoryRow
                     key={p.id ?? `${p.url}-${i}`}
                     page={p}
@@ -929,7 +1006,7 @@ export const Panel: FC = () => {
                     onMenu={(e) => historyMenu(p, e)}
                   />
                 ))}
-              </div>
+              </TimeGroup>
             ))
           )}
         </ListPane>
@@ -940,8 +1017,28 @@ export const Panel: FC = () => {
           {snap.agentActivity.length === 0 ? (
             <div className="web-empty">{uiText('surfing.activity.empty')}</div>
           ) : (
-            snap.agentActivity.map((entry) => (
-              <ActivityRow key={entry.id} entry={entry} onOpen={(e) => openActivity(entry, e)} />
+            activityGroups.map((group) => (
+              <TimeGroup
+                key={group.key}
+                label={timelineGroupLabel(group.key)}
+                count={group.items.length}
+                collapsed={collapsedActivity.has(group.key)}
+                deleteLabel={uiText('surfing.history.deleteGroup')}
+                onToggle={() => toggleGroup(group.key, true)}
+                onDelete={() => void deleteGroup(group.key, group.items, true)}
+                onMenu={(e) => groupMenu(group.key, group.items, e, true)}
+              >
+                {group.items.map((entry) => (
+                  <ActivityRow
+                    key={entry.id}
+                    entry={entry}
+                    timestamp={['morning', 'afternoon', 'evening'].includes(group.key) ? formatHistoryTimestamp(entry.ts, dateFormat, timeFormat).split(' · ').at(-1)! : formatHistoryTimestamp(entry.ts, dateFormat, timeFormat)}
+                    onOpen={(e) => openActivity(entry, e)}
+                    onDelete={entry.state === 'running' ? undefined : () => void getStore()?.deleteAgentActivity([entry.id])}
+                    onMenu={(e) => activityMenu(entry, e)}
+                  />
+                ))}
+              </TimeGroup>
             ))
           )}
         </ListPane>

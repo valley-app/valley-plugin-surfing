@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { BrowserAutomationService } from '@valley/plugin-sdk'
 import config from '../config.json'
 import { createMockValleyApi } from './mock'
@@ -95,7 +95,7 @@ describe('Surfing URL fetcher', () => {
     responses.set('https://forest.example/atlas.txt', { url: 'https://forest.example/atlas.txt', status: 200, contentType: 'text/plain', bytes: large.length, bodyBase64: btoa(large) })
     await fetcher.fetch({ url: 'https://forest.example/atlas.txt' })
     await expect(fetcher.fetch({ url: 'https://forest.example/atlas.txt' })).resolves.toMatchObject({ cached: false, totalChars: large.length })
-    expect(mock.api.cache.set).not.toHaveBeenCalled()
+    expect(vi.mocked(mock.api.cache.set).mock.calls.filter(([namespace]) => namespace === 'fetch')).toEqual([])
     expect(mock.api.backend.callOperation).toHaveBeenCalledTimes(2)
     const text = 'moss '.repeat(20)
     responses.set('https://forest.example/moss.txt', { url: 'https://forest.example/moss.txt', status: 200, contentType: 'text/plain', bytes: text.length, bodyBase64: bytes(text) })
@@ -241,7 +241,58 @@ describe('Surfing Assistant activity list', () => {
     expect(openMainTab).toHaveBeenLastCalledWith({ instanceId: expect.any(String), title: 'Moss' })
     fireEvent.click(screen.getByText('Moss'), { metaKey: true })
     expect(openUrl).toHaveBeenCalledWith('https://forest.example/moss', 'Moss')
+    vi.mocked(mock.api.ui.confirm).mockResolvedValueOnce('clear')
     fireEvent.click(screen.getByRole('button', { name: 'Clear activity' }))
-    expect(screen.getByText('Pages the assistant fetches appear here.')).toBeTruthy()
+    expect(await screen.findByText('Pages the assistant fetches appear here.')).toBeTruthy()
+    expect((await mock.api.cache.keys('activity')).keys).toEqual([])
+  })
+
+  it('keeps finished fetches across restarts in time groups like the Timeline, with single, group and full delete', async () => {
+    const mock = createMockValleyApi()
+    const dispose = register(mock.api)
+    disposers.push(dispose)
+    await tick()
+    let store = getStore()!
+    const finish = (url: string, title: string): void => {
+      const id = store.beginAgentActivity({ url, mode: 'fetch', title: '' })
+      store.finishAgentActivity(id, { url, title, status: 200, contentType: 'text/html', bytes: 512, durationMs: 40, mode: 'fetch', cached: false, startIndex: 0, nextStartIndex: null, totalChars: 1, content: '' } satisfies WebFetchPage)
+    }
+    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1); yesterday.setHours(12, 0, 0, 0)
+    await mock.api.cache.set('activity', `${yesterday.getTime().toString(36).padStart(10, '0')}-old`, { id: 'old', url: 'https://river.example/', title: 'River', mode: 'fetch', state: 'done', ts: yesterday.getTime(), status: 200, bytes: 100, durationMs: 20 })
+    await mock.api.cache.set('activity', 'junk', { id: 'junk' })
+    finish('https://forest.example/moss', 'Moss')
+    finish('https://forest.example/fern', 'Fern')
+    await vi.waitFor(async () => expect((await mock.api.cache.keys('activity')).keys).toHaveLength(4))
+
+    dispose()
+    disposers.pop()
+    disposers.push(register(mock.api))
+    await tick()
+    store = getStore()!
+    await vi.waitFor(() => expect(store.getSnapshot().agentActivity.map((entry) => entry.title)).toEqual(['Fern', 'Moss', 'River']))
+
+    const panel = (mock.api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls.filter(([id]) => id === 'surfing.panel').at(-1)![1]
+    render(React.createElement(panel))
+    fireEvent.click(screen.getByLabelText('Assistant'))
+    const groups = [...document.querySelectorAll('.web-group-toggle')]
+    expect(groups.map((group) => group.textContent)).toEqual([expect.stringMatching(/^This (morning|afternoon|evening)2$/), 'Yesterday1'])
+    expect(document.querySelector('[title*="forest.example"]')).toBeNull()
+    const lines = [...document.querySelectorAll('.web-activity-row .web-list-url')].map((line) => line.textContent)
+    expect(lines[0]).toMatch(/^\d{2}:\d{2} · forest\.example · 200 · 512 B · 40 ms$/)
+    expect(lines[2]).toMatch(/^\d{2}\D\d{2}\D\d{4} · 12:00 · river\.example · 200 · 100 B · 20 ms$/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
+    expect(screen.queryByText('Fern')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+    const fern = screen.getByText('Fern').closest('.web-list-row') as HTMLElement
+    fireEvent.click(fern.querySelector('.web-list-remove')!)
+    await waitFor(async () => expect((await mock.api.cache.keys('activity')).keys).toHaveLength(3))
+    expect(screen.queryByText('Fern')).toBeNull()
+
+    vi.mocked(mock.api.ui.confirm).mockResolvedValueOnce('delete')
+    fireEvent.click(document.querySelectorAll('.web-group-delete')[1])
+    await waitFor(() => expect(screen.queryByText('River')).toBeNull())
+    expect(vi.mocked(mock.api.ui.confirm).mock.lastCall![0]).toMatchObject({ title: 'Delete “Yesterday”?', message: 'This removes 1 fetch from the assistant\'s activity.' })
+    expect(screen.getByText('Moss')).toBeTruthy()
   })
 })
