@@ -225,12 +225,24 @@ export function formatHistoryTimestamp(ts: number, dateFormat: string, timeForma
   const d = new Date(ts)
   const pad = (n: number): string => String(n).padStart(2, '0')
   const values: Record<DateToken, string> = { dd: pad(d.getDate()), mm: pad(d.getMonth() + 1), yyyy: String(d.getFullYear()) }
-  const parsed = parseDatePattern(dateFormat)
+  if (!datePatterns.has(dateFormat)) datePatterns.set(dateFormat, parseDatePattern(dateFormat))
+  const parsed = datePatterns.get(dateFormat)
   const dateStr = parsed
     ? parsed.tokens.map((token, i) => values[token] + (parsed.separators[i] ?? '')).join('')
     : `${values.dd}.${values.mm}.${values.yyyy}`
-  const timeStr = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: timeFormat === '12h' }).format(d)
-  return `${dateStr} · ${timeStr}`
+  return `${dateStr} · ${timeFormatter(timeFormat).format(d)}`
+}
+
+const datePatterns = new Map<string, ReturnType<typeof parseDatePattern>>()
+const timeFormatters = new Map<'24h' | '12h', Intl.DateTimeFormat>()
+
+function timeFormatter(timeFormat: '24h' | '12h'): Intl.DateTimeFormat {
+  let formatter = timeFormatters.get(timeFormat)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: timeFormat === '12h' })
+    timeFormatters.set(timeFormat, formatter)
+  }
+  return formatter
 }
 
 export type TimelineGroupKey = 'morning' | 'afternoon' | 'evening' | 'yesterday' | 'week' | 'month' | 'year' | 'threeYears' | 'past'
@@ -247,27 +259,32 @@ const TIMELINE_GROUP_ORDER: TimelineGroupKey[] = [
   'past'
 ]
 
-function timelineGroupKey(ts: number, now: number): TimelineGroupKey {
-  const day = 86400000
-  const startOfDay = (t: number): number => {
-    const d = new Date(t)
-    d.setHours(0, 0, 0, 0)
-    return d.getTime()
-  }
-  const todayStart = startOfDay(now)
-  const entryStart = startOfDay(ts)
-  if (entryStart === todayStart) {
+/** Local midnight `days` calendar days before (or after, when negative) the day of `t`. */
+function dayStart(t: number, days = 0): number {
+  const d = new Date(t)
+  if (days) d.setDate(d.getDate() - days)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+/** Group boundaries for `now`: an entry in [dayStart(now, k), dayStart(now, k - 1)) is k calendar days old. */
+function timelineBounds(now: number) {
+  return { tomorrow: dayStart(now, -1), today: dayStart(now), yesterday: dayStart(now, 1), week: dayStart(now, 7), month: dayStart(now, 31), year: dayStart(now, 365), threeYears: dayStart(now, 365 * 3) }
+}
+
+function timelineGroupKey(ts: number, bounds: ReturnType<typeof timelineBounds>): TimelineGroupKey {
+  if (ts >= bounds.tomorrow) return 'week'
+  if (ts >= bounds.today) {
     const hour = new Date(ts).getHours()
     if (hour < 12) return 'morning'
     if (hour < 18) return 'afternoon'
     return 'evening'
   }
-  const daysAgo = Math.round((todayStart - entryStart) / day)
-  if (daysAgo === 1) return 'yesterday'
-  if (daysAgo <= 7) return 'week'
-  if (daysAgo <= 31) return 'month'
-  if (daysAgo <= 365) return 'year'
-  if (daysAgo <= 365 * 3) return 'threeYears'
+  if (ts >= bounds.yesterday) return 'yesterday'
+  if (ts >= bounds.week) return 'week'
+  if (ts >= bounds.month) return 'month'
+  if (ts >= bounds.year) return 'year'
+  if (ts >= bounds.threeYears) return 'threeYears'
   return 'past'
 }
 
@@ -277,8 +294,9 @@ function timelineGroupKey(ts: number, now: number): TimelineGroupKey {
  *  newest-first; order within a bucket is preserved. */
 export function groupHistory<T extends { ts: number }>(history: T[], now = Date.now()): { key: TimelineGroupKey; items: T[] }[] {
   const buckets = new Map<TimelineGroupKey, T[]>()
+  const bounds = timelineBounds(now)
   for (const p of history) {
-    const key = timelineGroupKey(p.ts, now)
+    const key = timelineGroupKey(p.ts, bounds)
     const list = buckets.get(key)
     if (list) list.push(p)
     else buckets.set(key, [p])

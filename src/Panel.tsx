@@ -447,6 +447,19 @@ const SavedTree: FC<{
     return result
   }, [pages, folders])
 
+  /** Each level's folders and pages in list order, keyed by their parent folder (undefined: the top level). */
+  const levels = React.useMemo(() => {
+    const result = new Map<string | undefined, { folders: SavedFolder[]; pages: SavedPage[] }>()
+    const level = (parentId: string | undefined) => {
+      let entry = result.get(parentId)
+      if (!entry) result.set(parentId, entry = { folders: [], pages: [] })
+      return entry
+    }
+    for (const folder of folders) level(folder.parentId).folders.push(folder)
+    for (const page of pages) level(page.folderId).pages.push(page)
+    return result
+  }, [pages, folders])
+
   const setOpen = (id: string, open: boolean): void => {
     if (open) expandedFolders.add(id)
     else expandedFolders.delete(id)
@@ -610,7 +623,7 @@ const SavedTree: FC<{
     (drop?.key === key && drop.zone !== 'into' ? ` is-drop-${drop.zone}` : '') + (draggingKey === key ? ' is-dragging' : '')
 
   const renderLevel = (parentId: string | undefined, depth: number): ReactNode[] => [
-    ...folders.filter((f) => f.parentId === parentId).map((folder) => {
+    ...(levels.get(parentId)?.folders ?? []).map((folder) => {
       const item: SavedItem = { type: 'folder', folder }
       const key = itemKey(item)
       const open = expandedFolders.has(folder.id)
@@ -638,7 +651,7 @@ const SavedTree: FC<{
         </div>
       )
     }),
-    ...pages.filter((p) => p.folderId === parentId).map((page) => {
+    ...(levels.get(parentId)?.pages ?? []).map((page) => {
       const item: SavedItem = { type: 'page', page }
       const key = itemKey(item)
       const style = { '--web-depth': depth } as React.CSSProperties
