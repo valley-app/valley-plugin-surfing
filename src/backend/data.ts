@@ -22,14 +22,16 @@ export const dataSchemas = {
   'history.list': z.object({ profileId: id }).strict(),
   'history.clear': z.object({ profileId: id, expectedRevision: revision }).strict(),
   'history.append': z.object({ profileId: id, page, id }).strict(),
-  'history.delete': z.object({ profileId: id, ids: z.array(id).min(1).max(100000) }).strict()
+  'history.delete': z.object({ profileId: id, ids: z.array(id).min(1).max(100000) }).strict(),
+  'history.retitle': z.object({ profileId: id, id, title: z.string().max(8192) }).strict()
 }
 export const dataOutputSchemas = {
   profiles: z.object({ profiles: z.array(profile), revisions: expected, browserCleanupDeferred: z.array(id) }).strict(),
   pages: z.object({ pages: z.array(visit), revision }).strict(),
   saved: z.object({ pages: z.array(savedPage), folders: z.array(folder), revision }).strict(),
   deleted: z.object({ deleted: z.number().int().nonnegative() }).strict(),
-  appended: z.object({ recorded: z.boolean() }).strict()
+  appended: z.object({ recorded: z.boolean() }).strict(),
+  retitled: z.object({ updated: z.boolean() }).strict()
 }
 function keyFor(row: DatasetRecord, fields: string[]): DatasetKey { return Object.fromEntries(fields.map(field => { const value = row[field]; if (typeof value !== 'string') throw new Error('Invalid stored record identity'); return [field, value] })) }
 function refused(code: string, message: string): never { throw Object.assign(new Error(message), { code, outcome: 'not-applied', retryable: false }) }
@@ -171,6 +173,15 @@ export function createDataOwner(api: Owner, guard: () => void = () => {}, sessio
     api.rpc.emit('data.changed', { domains: ['history'], profileId: input.profileId })
     return { deleted: keys.length }
   }
+  const retitleVisit = async (input: { profileId: string; id: string; title: string }) => {
+    const { selected } = await profileFor(input.profileId)
+    if (selected.private) return { updated: false }
+    const existing = await rows('visits', { id: input.id })
+    const row = existing.rows.find(value => value.profileId === input.profileId)
+    if (!row || row.title === input.title) return { updated: false }
+    await transact([{ dataset: 'visits', operation: 'upsert', values: [{ ...row, title: input.title }] }], { expected: [{ dataset: 'visits', revision: existing.revision }] })
+    return { updated: true }
+  }
   return {
     'profiles.list': async (raw: unknown) => { parsed(dataSchemas['profiles.list'], raw); return list() },
     'profiles.set': replace,
@@ -187,6 +198,7 @@ export function createDataOwner(api: Owner, guard: () => void = () => {}, sessio
     'history.list': (raw: unknown) => visitList(parsed(dataSchemas['history.list'], raw)),
     'history.clear': (raw: unknown) => clearVisits(parsed(dataSchemas['history.clear'], raw)),
     'history.delete': (raw: unknown) => deleteVisits(parsed(dataSchemas['history.delete'], raw)),
+    'history.retitle': (raw: unknown) => retitleVisit(parsed(dataSchemas['history.retitle'], raw)),
     'history.append': async (raw: unknown) => {
       const input = parsed(dataSchemas['history.append'], raw), remembered = known && known.profiles.find(value => value.id === input.profileId)
       const { current, selected } = remembered ? { current: known!, selected: remembered } : await profileFor(input.profileId)

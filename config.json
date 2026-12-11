@@ -2053,6 +2053,64 @@
         }
       },
       {
+        "id": "command.history.retitle",
+        "version": "1.0.0",
+        "method": "command.history.retitle",
+        "operation": true,
+        "request": {
+          "type": "unknown"
+        },
+        "response": {
+          "type": "unknown"
+        },
+        "metadata": {
+          "command": {
+            "id": "history.retitle",
+            "description": "Set the title of one recorded visit once its page has loaded; other visits stay unchanged.",
+            "effect": "write",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 8192
+                }
+              },
+              "required": [
+                "profileId",
+                "id",
+                "title"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "outputSchema": {
+              "type": "object",
+              "properties": {
+                "updated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "updated"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            }
+          }
+        }
+      },
+      {
         "id": "workflow.provider",
         "version": "1.0.0",
         "method": "workflow.execute",

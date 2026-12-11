@@ -169,6 +169,17 @@ function genId(): string {
   return `web-${Date.now().toString(36)}-${(counter++).toString(36)}`
 }
 
+/** How long a new visit waits for its page title before it is written without one. */
+const VISIT_TITLE_WAIT_MS = 1500
+
+function sameOrigin(a: string | undefined, b: string): boolean {
+  try {
+    return Boolean(a) && new URL(a!).origin === new URL(b).origin
+  } catch {
+    return false
+  }
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname || url
@@ -221,6 +232,10 @@ export class WebStore {
   private listLoads = new Map<string, Promise<void>>()
   private historyWriteQueue: Promise<void> = Promise.resolve()
   private lastHistoryTs = new Map<string, number>()
+  /** Each tab's latest recorded visit, so the page title that arrives after the URL lands on that visit. */
+  private tabVisits = new Map<string, { profileId: string; id: string; url: string }>()
+  /** Visits shown already but written once their page title arrives (or after VISIT_TITLE_WAIT_MS). */
+  private pendingVisits = new Map<string, { profileId: string; page: { url: string; title: string; ts: number }; timer: ReturnType<typeof setTimeout> }>()
   private adblockTimer: number | null = null
 
   // ── Open-tab persistence ──────────────────────────────────────────────────
@@ -984,7 +999,7 @@ export class WebStore {
   }
 
   // ── History (per profile) ─────────────────────────────────────────────────
-  private appendHistory(profileId: string, url: string, title: string): void {
+  private appendHistory(profileId: string, url: string, title: string): string | undefined {
     if (this.isPrivate(profileId)) return // a private profile keeps no timeline
     if (!/^https?:/i.test(url)) return
     if (this.lastHistoryUrl.get(profileId) === url) return
@@ -993,21 +1008,58 @@ export class WebStore {
     const ts = Math.max(Date.now(), cachedTs + 1, (this.lastHistoryTs.get(profileId) ?? 0) + 1)
     this.lastHistoryTs.set(profileId, ts)
     const row = { id: `${profileId}:${ts}:${counter++}`, profileId, url, title, ts }
-    this.historyWriteQueue = this.historyWriteQueue
-      .then(async () => { await this.profileWrites; await this.api.backend.call('data.history.append', { profileId, page: { url, title, ts }, id: row.id }); this.listRevisions.delete(`history:${profileId}`) })
-      .catch(() => {})
+    this.pendingVisits.set(row.id, { profileId, page: { url, title, ts }, timer: setTimeout(() => this.flushVisit(row.id), VISIT_TITLE_WAIT_MS) })
     if (this.histCache.has(profileId)) {
       this.histCache.set(profileId, [{ url, title, ts, id: row.id }, ...(this.histCache.get(profileId) ?? [])])
       this.syncActiveLists(profileId)
     }
+    return row.id
+  }
+
+  /** Write a pending visit now, with the title it has by then. */
+  private flushVisit(id: string): void {
+    const pending = this.pendingVisits.get(id)
+    if (!pending) return
+    clearTimeout(pending.timer)
+    this.pendingVisits.delete(id)
+    const { profileId, page } = pending
+    this.historyWriteQueue = this.historyWriteQueue
+      .then(async () => { await this.profileWrites; await this.api.backend.call('data.history.append', { profileId, page, id }); this.listRevisions.delete(`history:${profileId}`) })
+      .catch(() => {})
+  }
+
+  private flushVisits(): void {
+    for (const id of [...this.pendingVisits.keys()]) this.flushVisit(id)
+  }
+
+  /** Give a visit the title its page reported after the URL changed: a pending visit is written with it, a written one is retitled. */
+  private retitleHistory(visit: { profileId: string; id: string }, title: string): void {
+    const cached = this.histCache.get(visit.profileId)
+    const entry = cached?.find((value) => value.id === visit.id)
+    const pending = this.pendingVisits.get(visit.id)
+    if (pending) {
+      pending.page = { ...pending.page, title }
+      this.flushVisit(visit.id)
+    } else {
+      if (entry?.title === title) return
+      this.historyWriteQueue = this.historyWriteQueue
+        .then(async () => { await this.api.backend.call('data.history.retitle', { profileId: visit.profileId, id: visit.id, title }); this.listRevisions.delete(`history:${visit.profileId}`) })
+        .catch(() => {})
+    }
+    if (cached && entry && entry.title !== title) {
+      this.histCache.set(visit.profileId, cached.map((value) => value.id === visit.id ? { ...value, title } : value))
+      this.syncActiveLists(visit.profileId)
+    }
   }
 
   async readHistory(profileId: string): Promise<HistoryEntry[]> {
+    this.flushVisits()
     await this.historyWriteQueue
     return this.readVisits(profileId)
   }
 
   async clearHistory(profileId: string): Promise<void> {
+    this.flushVisits()
     await this.historyWriteQueue
     if (!this.isPrivate(profileId)) {
       let expectedRevision = this.listRevisions.get(`history:${profileId}`)
@@ -1025,6 +1077,7 @@ export class WebStore {
   async deleteHistoryEntries(profileId: string, ids: string[]): Promise<void> {
     const wanted = new Set(ids.filter(Boolean))
     if (!wanted.size) return
+    this.flushVisits()
     await this.historyWriteQueue
     if (!this.isPrivate(profileId)) {
       await beforeEffect(this.profileWrites)
@@ -1182,17 +1235,28 @@ export class WebStore {
 
   /** The guest navigated itself — record the real URL + log history (no re-drive). */
   reportUrl(id: string, url: string): void {
-    const changed = this.snap.tabs[id]?.url !== url
+    const previous = this.snap.tabs[id]?.url
+    const changed = previous !== url
     if (changed) this.invalidateGuestRead(id)
     if (this.patch(id, { url, ...(changed ? { metadata: undefined, connection: undefined } : {}) })) {
       const tab = this.snap.tabs[id]
-      if (tab) this.appendHistory(tab.profileId, url, tab.title)
+      if (tab) {
+        const earlier = this.tabVisits.get(id)
+        if (earlier) this.flushVisit(earlier.id)
+        // The title still belongs to the page before; it carries over only within one site, and the new page's title follows in setTitle.
+        const visit = this.appendHistory(tab.profileId, url, sameOrigin(previous, url) ? tab.title : '')
+        if (visit) this.tabVisits.set(id, { profileId: tab.profileId, id: visit, url })
+        else this.tabVisits.delete(id)
+      }
       this.updateWorkspaceTabTitle(id)
     }
   }
 
   setTitle(id: string, title: string): void {
-    if (this.patch(id, { title })) this.updateWorkspaceTabTitle(id)
+    if (!this.patch(id, { title })) return
+    const visit = this.tabVisits.get(id)
+    if (visit && this.snap.tabs[id]?.url === visit.url) this.retitleHistory(visit, title)
+    this.updateWorkspaceTabTitle(id)
   }
 
   private async readPageMetadata(id: string, el: WebviewEl): Promise<void> {
@@ -1208,6 +1272,9 @@ export class WebStore {
   }
 
   closeTab(id: string): void {
+    const visit = this.tabVisits.get(id)
+    if (visit) this.flushVisit(visit.id)
+    this.tabVisits.delete(id)
     if (this.snap.tabs[id]) {
       const rest: Record<string, WebTabState> = {}
       for (const [k, v] of Object.entries(this.snap.tabs)) if (k !== id) rest[k] = v
@@ -1423,6 +1490,7 @@ export class WebStore {
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal
     this.disposed = true
+    this.flushVisits()
     if (this.persistTimer != null) clearTimeout(this.persistTimer)
     this.persistTimer = null
     // A pending ad-block push belongs to this session's driver handle — let it

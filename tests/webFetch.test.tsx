@@ -241,7 +241,7 @@ describe('Surfing Assistant activity list', () => {
     expect(openMainTab).toHaveBeenLastCalledWith({ instanceId: expect.any(String), title: 'Moss' })
     fireEvent.click(screen.getByText('Moss'), { metaKey: true })
     expect(openUrl).toHaveBeenCalledWith('https://forest.example/moss', 'Moss')
-    fireEvent.click(screen.getByText('Clear'))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear activity' }))
     expect(screen.getByText('Pages the assistant fetches appear here.')).toBeTruthy()
   })
 })

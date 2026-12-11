@@ -15,7 +15,7 @@ import {
   type TimelineGroupKey,
   type WebProfile
 } from './profiles'
-import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, FolderPlusIcon, GlobeIcon, IncognitoIcon, MoreIcon, OpenTabIcon, PencilIcon, ProfileMark, TrashIcon } from './icons'
+import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, FolderPlusIcon, GlobeIcon, IncognitoIcon, CollapseAllIcon, ExpandAllIcon, MoreIcon, OpenTabIcon, PencilIcon, PlusIcon, ProfileMark, TrashIcon } from './icons'
 import { faviconFor, subscribeFavicons } from './favicons'
 import { openProfileSettings } from './Settings'
 import { uiText } from './localization'
@@ -91,7 +91,7 @@ function timelineGroupLabel(key: TimelineGroupKey): string {
 }
 
 /** Favorites/Reading list/Timeline/Assistant switcher as icon tabs (mirrors the Clock plugin's tab strip). */
-const ListTabs: FC<{ active: ListKind; fetching: boolean; onSelect: (kind: ListKind) => void }> = ({ active, fetching, onSelect }) => (
+const ListTabs: FC<{ active: ListKind; fetching: boolean; onSelect: (kind: ListKind) => void; tools?: ReactNode }> = ({ active, fetching, onSelect, tools }) => (
   <div className="web-list-tabs">
     <button
       className={`web-list-tab${active === 'favorites' ? ' active' : ''}`}
@@ -127,8 +127,19 @@ const ListTabs: FC<{ active: ListKind; fetching: boolean; onSelect: (kind: ListK
       <AssistantIcon />
       {fetching && <span className="web-list-tab-dot" aria-hidden="true" />}
     </button>
+    {tools && <div className="web-list-tools">{tools}</div>}
   </div>
 )
+
+/** An icon action at the right end of the list tab strip. */
+const ToolButton: FC<{ label: string; disabled?: boolean; danger?: boolean; onClick: () => void; children: ReactNode }> = ({ label, disabled, danger, onClick, children }) => (
+  <button className={`web-tool-btn${danger ? ' is-danger' : ''}`} title={label} aria-label={label} disabled={disabled} onClick={onClick}>
+    {children}
+  </button>
+)
+
+/** Timeline groups the user folded away in this window. */
+const collapsedGroups = new Set<TimelineGroupKey>()
 
 function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
@@ -160,10 +171,9 @@ const ActivityRow: FC<{ entry: WebAgentActivity; onOpen: (e: React.MouseEvent) =
   </div>
 )
 
-/** The active list's header action (add-current / clear) + its rows. */
-const ListPane: FC<{ action?: ReactNode; children: ReactNode }> = ({ action, children }) => (
+/** The active list's rows. */
+const ListPane: FC<{ children: ReactNode }> = ({ children }) => (
   <div className="web-sec">
-    {action && <div className="web-sec-head">{action}</div>}
     <div className="web-list">{children}</div>
   </div>
 )
@@ -315,6 +325,21 @@ const RenameInput: FC<{ value: string; label: string; onDone: (value: string | n
 type SavedKind = 'favorite' | 'reading'
 type SavedItem = { type: 'page'; page: SavedPage } | { type: 'folder'; folder: SavedFolder }
 type DropZone = 'before' | 'after' | 'into'
+
+/** The drag image: a compact chip with the row's icon and name, like a Files drag. */
+function setDragGhost(e: React.DragEvent, label: string): void {
+  if (!e.dataTransfer.setDragImage) return
+  const ghost = document.createElement('div')
+  ghost.className = 'web-drag-ghost'
+  const icon = e.currentTarget.querySelector('.web-list-favicon, .web-folder-icon')
+  if (icon) ghost.appendChild(icon.cloneNode(true))
+  const text = document.createElement('span')
+  text.textContent = label
+  ghost.appendChild(text)
+  document.body.appendChild(ghost)
+  e.dataTransfer.setDragImage(ghost, 14, ghost.offsetHeight / 2 || 14)
+  setTimeout(() => ghost.remove(), 0)
+}
 const itemKey = (item: SavedItem): string => item.type === 'page' ? `p:${item.page.url}` : `f:${item.folder.id}`
 const itemParent = (item: SavedItem): string | undefined => item.type === 'page' ? item.page.folderId : item.folder.parentId
 const storeItem = (item: SavedItem): { type: 'page'; url: string } | { type: 'folder'; id: string } =>
@@ -357,10 +382,30 @@ const SavedTree: FC<{
   onOpen: (page: SavedPage, e: React.MouseEvent) => void
   onNewFolder: (parentId?: string) => void
   rootItems?: UiMenuItem[]
-}> = ({ kind, profileId, pages, folders, emptyText, editing, setEditing, onOpen, onNewFolder, rootItems = [] }) => {
+  onFoldChange?: () => void
+}> = ({ kind, profileId, pages, folders, emptyText, editing, setEditing, onOpen, onNewFolder, rootItems = [], onFoldChange }) => {
   const [, redraw] = React.useReducer((n: number) => n + 1, 0)
   const [drop, setDrop] = React.useState<{ key: string; zone: DropZone } | null>(null)
   const dragging = React.useRef<SavedItem | null>(null)
+  const [draggingKey, setDraggingKey] = React.useState<string | null>(null)
+  const springTimer = React.useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const stopSpring = (): void => {
+    if (springTimer.current) clearTimeout(springTimer.current.timer)
+    springTimer.current = null
+  }
+  /** A closed folder held under the pointer opens, so a row can travel deeper. */
+  const springOpen = (id: string): void => {
+    if (springTimer.current?.id === id || expandedFolders.has(id)) return
+    stopSpring()
+    springTimer.current = { id, timer: setTimeout(() => { springTimer.current = null; if (dragging.current) setOpen(id, true) }, 650) }
+  }
+  const endDrag = (): void => {
+    dragging.current = null
+    stopSpring()
+    setDraggingKey(null)
+    setDrop(null)
+  }
+  React.useEffect(() => stopSpring, [])
   const store = getStore()
 
   const counts = React.useMemo(() => {
@@ -380,6 +425,7 @@ const SavedTree: FC<{
     if (open) expandedFolders.add(id)
     else expandedFolders.delete(id)
     redraw()
+    onFoldChange?.()
   }
 
   const move = (item: SavedItem, parentId: string | undefined, index: number): void => {
@@ -499,14 +545,18 @@ const SavedTree: FC<{
         dragging.current = item
         e.dataTransfer.effectAllowed = 'move'
         e.dataTransfer.setData('text/plain', item.type === 'page' ? item.page.url : item.folder.name)
+        setDragGhost(e, item.type === 'page' ? item.page.title || hostOf(item.page.url) : item.folder.name)
+        setTimeout(() => { if (dragging.current === item) setDraggingKey(key) }, 0)
       },
-      onDragEnd: () => { dragging.current = null; setDrop(null) },
+      onDragEnd: endDrag,
       onDragOver: (e: React.DragEvent) => {
         const zone = zoneFor(e, item)
         if (!zone) return
         e.preventDefault()
         e.stopPropagation()
         e.dataTransfer.dropEffect = 'move'
+        if (zone === 'into' && item.type === 'folder') springOpen(item.folder.id)
+        else stopSpring()
         setDrop((prev) => prev?.key === key && prev.zone === zone ? prev : { key, zone })
       },
       onDrop: (e: React.DragEvent) => {
@@ -514,14 +564,14 @@ const SavedTree: FC<{
         if (!zone) return
         e.preventDefault()
         e.stopPropagation()
-        setDrop(null)
         commitDrop(item, zone)
-        dragging.current = null
+        endDrag()
       }
     }
   }
 
-  const dropClass = (key: string): string => drop?.key === key ? ` is-drop-${drop.zone}` : ''
+  const dropClass = (key: string): string =>
+    (drop?.key === key && drop.zone !== 'into' ? ` is-drop-${drop.zone}` : '') + (draggingKey === key ? ' is-dragging' : '')
 
   const renderLevel = (parentId: string | undefined, depth: number): ReactNode[] => [
     ...folders.filter((f) => f.parentId === parentId).map((folder) => {
@@ -530,8 +580,8 @@ const SavedTree: FC<{
       const open = expandedFolders.has(folder.id)
       const style = { '--web-depth': depth } as React.CSSProperties
       return (
-        <React.Fragment key={key}>
-          <div className={`web-list-row web-folder-row${dropClass(key)}`} {...dragProps(item)} onContextMenu={(e) => openMenu(item, e)}>
+        <div key={key} className={`web-folder-block${drop?.key === key && drop.zone === 'into' ? ' is-drop-into' : ''}`}>
+          <div className={`web-list-row web-folder-row${dropClass(key)}`} style={style} {...dragProps(item)} onContextMenu={(e) => openMenu(item, e)}>
             {editing === key ? (
               <div className="web-list-open web-saved-open" style={style}>
                 <ChevronRightIcon className={`web-folder-chevron${open ? ' is-open' : ''}`} />
@@ -549,7 +599,7 @@ const SavedTree: FC<{
             {moreButton(item)}
           </div>
           {open && renderLevel(folder.id, depth + 1)}
-        </React.Fragment>
+        </div>
       )
     }),
     ...pages.filter((p) => p.folderId === parentId).map((page) => {
@@ -558,7 +608,7 @@ const SavedTree: FC<{
       const style = { '--web-depth': depth } as React.CSSProperties
       const open = (e: React.MouseEvent): void => onOpen(page, e)
       return (
-        <div key={key} className={`web-list-row web-saved-row${dropClass(key)}`} {...dragProps(item)} onContextMenu={(e) => openMenu(item, e)}>
+        <div key={key} className={`web-list-row web-saved-row${dropClass(key)}`} style={style} {...dragProps(item)} onContextMenu={(e) => openMenu(item, e)}>
           {editing === key ? (
             <div className="web-list-open web-saved-open" style={style}>
               <Favicon url={page.url} />
@@ -587,19 +637,20 @@ const SavedTree: FC<{
         if (!dragging.current) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
+        stopSpring()
         if (drop?.key !== '') setDrop({ key: '', zone: 'into' })
       }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null) }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { stopSpring(); setDrop(null) } }}
       onDrop={(e) => {
         const moving = dragging.current
-        setDrop(null)
         if (!moving) return
         e.preventDefault()
         move(moving, undefined, Number.MAX_SAFE_INTEGER)
-        dragging.current = null
+        endDrag()
       }}
     >
       {pages.length || folders.length ? renderLevel(undefined, 0) : <div className="web-empty">{emptyText}</div>}
+      {drop?.key === '' && <div className="web-drop-end" aria-hidden="true" />}
     </div>
   )
 }
@@ -615,6 +666,7 @@ export const Panel: FC = () => {
   const { snap } = useWeb()
   const [listKind, setListKind] = React.useState<ListKind>('favorites')
   const [editing, setEditing] = React.useState<string | null>(null)
+  const [, redrawGroups] = React.useReducer((n: number) => n + 1, 0)
   const activeWeb = useActiveWebContext()
   const { dateFormat, timeFormat } = useHostDateFormat()
   const activeId = snap.activeProfileId
@@ -665,6 +717,12 @@ export const Panel: FC = () => {
     api.workspace.openMainTab({ instanceId: store.openTab(page.url), title: page.title || page.url })
   }
 
+  const addCurrentToFavorites = (): void => {
+    const store = getStore()
+    if (!activeWeb?.url || !store || store.isFavorite(activeId, activeWeb.url)) return
+    void store.toggleFavorite(activeId, { url: activeWeb.url, title: activeWeb.title, ts: Date.now() })
+  }
+
   const addCurrentToReading = (): void => {
     if (!activeWeb?.url) return
     void getStore()?.addToReadingList(activeId, { url: activeWeb.url, title: activeWeb.title, ts: Date.now() })
@@ -702,6 +760,21 @@ export const Panel: FC = () => {
     if (choice === 'delete') await getStore()?.deleteHistoryEntries(activeId, ids)
   }
 
+  const toggleGroup = (key: TimelineGroupKey): void => {
+    if (collapsedGroups.has(key)) collapsedGroups.delete(key)
+    else collapsedGroups.add(key)
+    redrawGroups()
+  }
+
+  const groupMenu = (key: TimelineGroupKey, items: SavedPage[], e: React.MouseEvent): void => {
+    e.preventDefault()
+    void api.ui.openMenu([
+      { id: 'toggle', label: uiText(collapsedGroups.has(key) ? 'surfing.history.expandAll' : 'surfing.history.collapseAll'), icon: collapsedGroups.has(key) ? <ExpandAllIcon /> : <CollapseAllIcon />, onSelect: () => toggleGroup(key) },
+      { type: 'separator' },
+      { id: 'delete', label: uiText('surfing.history.deleteGroup'), icon: <TrashIcon />, danger: true, onSelect: () => void deleteGroup(key, items) }
+    ], { x: e.clientX, y: e.clientY })
+  }
+
   const historyMenu = (page: SavedPage, e: React.MouseEvent): void => {
     e.preventDefault()
     void api.ui.openMenu([
@@ -725,6 +798,51 @@ export const Panel: FC = () => {
     if (choice === 'clear') await getStore()?.clearHistory(activeId)
   }
 
+  const historyGroups = listKind === 'timeline' && !activeProfile?.private ? groupHistory(snap.history) : []
+  const anyGroupOpen = historyGroups.some((group) => !collapsedGroups.has(group.key))
+  const savedKind: SavedKind | null = listKind === 'favorites' ? 'favorite' : listKind === 'reading' ? 'reading' : null
+  const savedFolders = listKind === 'favorites' ? snap.favoriteFolders : snap.readingFolders
+  const anyFolderOpen = savedFolders.some((folder) => expandedFolders.has(folder.id))
+  const canAddCurrent = Boolean(activeWeb?.url) && !(listKind === 'favorites' && getStore()?.isFavorite(activeId, activeWeb!.url))
+  const listTools: ReactNode =
+    savedKind ? (
+      <>
+        <ToolButton
+          label={uiText(anyFolderOpen ? 'surfing.history.collapseAll' : 'surfing.history.expandAll')}
+          disabled={!savedFolders.length}
+          onClick={() => {
+            for (const folder of savedFolders) {
+              if (anyFolderOpen) expandedFolders.delete(folder.id)
+              else expandedFolders.add(folder.id)
+            }
+            redrawGroups()
+          }}
+        >
+          {anyFolderOpen ? <CollapseAllIcon /> : <ExpandAllIcon />}
+        </ToolButton>
+        <ToolButton label={uiText('surfing.folder.new')} onClick={() => void newFolder(savedKind)}><FolderPlusIcon /></ToolButton>
+        <ToolButton label={uiText('surfing.reading.addCurrent')} disabled={!canAddCurrent} onClick={savedKind === 'favorite' ? addCurrentToFavorites : addCurrentToReading}><PlusIcon /></ToolButton>
+      </>
+    ) : listKind === 'timeline' && historyGroups.length > 0 ? (
+      <>
+        <ToolButton
+          label={uiText(anyGroupOpen ? 'surfing.history.collapseAll' : 'surfing.history.expandAll')}
+          onClick={() => {
+            for (const group of historyGroups) {
+              if (anyGroupOpen) collapsedGroups.add(group.key)
+              else collapsedGroups.delete(group.key)
+            }
+            redrawGroups()
+          }}
+        >
+          {anyGroupOpen ? <CollapseAllIcon /> : <ExpandAllIcon />}
+        </ToolButton>
+        <ToolButton label={uiText('surfing.history.clearAll')} danger onClick={() => void clearHistory()}><TrashIcon /></ToolButton>
+      </>
+    ) : listKind === 'assistant' && snap.agentActivity.some((entry) => entry.state !== 'running') ? (
+      <ToolButton label={uiText('surfing.activity.clearAll')} danger onClick={() => getStore()?.clearAgentActivity()}><TrashIcon /></ToolButton>
+    ) : null
+
   return (
     <div className="web-panel panel-body">
       <div className="web-topbar">
@@ -740,7 +858,7 @@ export const Panel: FC = () => {
         </button>
       </div>
 
-      <ListTabs active={listKind} fetching={snap.agentActivity.some((entry) => entry.state === 'running')} onSelect={setListKind} />
+      <ListTabs active={listKind} fetching={snap.agentActivity.some((entry) => entry.state === 'running')} onSelect={setListKind} tools={listTools} />
 
       {listKind === 'favorites' && (
         <ListPane>
@@ -754,17 +872,13 @@ export const Panel: FC = () => {
             setEditing={setEditing}
             onOpen={openPage}
             onNewFolder={(parentId) => void newFolder('favorite', parentId)}
+            onFoldChange={redrawGroups}
           />
         </ListPane>
       )}
 
       {listKind === 'reading' && (
-        <ListPane
-          action={
-            <button className="web-link-btn" disabled={!activeWeb?.url} onClick={addCurrentToReading}>
-              {uiText('auto.f29504f253d2')}</button>
-          }
-        >
+        <ListPane>
           <SavedTree
             kind="reading"
             profileId={activeId}
@@ -775,30 +889,27 @@ export const Panel: FC = () => {
             setEditing={setEditing}
             onOpen={openPage}
             onNewFolder={(parentId) => void newFolder('reading', parentId)}
-            rootItems={activeWeb?.url ? [{ id: 'add-current', label: uiText('auto.f29504f253d2'), icon: <EyeglassesIcon />, onSelect: addCurrentToReading }] : []}
+            onFoldChange={redrawGroups}
+            rootItems={activeWeb?.url ? [{ id: 'add-current', label: uiText('surfing.reading.addCurrent'), icon: <PlusIcon />, onSelect: addCurrentToReading }] : []}
           />
         </ListPane>
       )}
 
       {listKind === 'timeline' && (
-        <ListPane
-          action={
-            !activeProfile?.private &&
-            snap.history.length > 0 && (
-              <button className="web-link-btn" onClick={() => void clearHistory()}>
-                {uiText('auto.719ea396ad92')}</button>
-            )
-          }
-        >
+        <ListPane>
           {activeProfile?.private ? (
             <div className="web-empty">{uiText('auto.29423e2bbd96')}</div>
           ) : snap.history.length === 0 ? (
             <div className="web-empty">{uiText('auto.933f417e014a')}</div>
           ) : (
-            groupHistory(snap.history).map((group) => (
+            historyGroups.map((group) => (
               <div className="web-group" key={group.key}>
-                <div className="web-group-label">
-                  <span>{timelineGroupLabel(group.key)}</span>
+                <div className="web-group-label" onContextMenu={(e) => groupMenu(group.key, group.items, e)}>
+                  <button className="web-group-toggle" aria-expanded={!collapsedGroups.has(group.key)} onClick={() => toggleGroup(group.key)}>
+                    <ChevronRightIcon className={`web-folder-chevron${collapsedGroups.has(group.key) ? '' : ' is-open'}`} />
+                    <span className="web-group-name">{timelineGroupLabel(group.key)}</span>
+                    <span className="web-group-count">{group.items.length}</span>
+                  </button>
                   <button
                     className="web-group-delete"
                     title={uiText('surfing.history.deleteGroup')}
@@ -808,7 +919,7 @@ export const Panel: FC = () => {
                     <TrashIcon />
                   </button>
                 </div>
-                {group.items.map((p, i) => (
+                {!collapsedGroups.has(group.key) && group.items.map((p, i) => (
                   <HistoryRow
                     key={p.id ?? `${p.url}-${i}`}
                     page={p}
@@ -825,14 +936,7 @@ export const Panel: FC = () => {
       )}
 
       {listKind === 'assistant' && (
-        <ListPane
-          action={
-            snap.agentActivity.some((entry) => entry.state !== 'running') && (
-              <button className="web-link-btn" onClick={() => getStore()?.clearAgentActivity()}>
-                {uiText('surfing.activity.clear')}</button>
-            )
-          }
-        >
+        <ListPane>
           {snap.agentActivity.length === 0 ? (
             <div className="web-empty">{uiText('surfing.activity.empty')}</div>
           ) : (
