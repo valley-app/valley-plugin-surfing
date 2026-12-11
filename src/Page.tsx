@@ -6,6 +6,8 @@ import { useWeb } from './hooks'
 import { clearWebContext, publishWebContext } from './webContext'
 import { uiText } from './localization'
 import { IncognitoIcon, ProfileMark } from './icons'
+import { openPrivateTab, profileMenuItems } from './Panel'
+import { switcherProfiles } from './profiles'
 
 /** 16px line icon for the nav buttons — uniform stroke so back/forward/reload align. */
 const NavIcon: FC<{ path?: string; children?: ReactNode }> = ({ path, children }) => (
@@ -21,23 +23,6 @@ const NavIcon: FC<{ path?: string; children?: ReactNode }> = ({ path, children }
     aria-hidden="true"
   >
     {path ? <path d={path} /> : children}
-  </svg>
-)
-
-/** A star that fills when the page is a favorite of its tab's profile. */
-const StarIcon: FC<{ filled?: boolean }> = ({ filled }) => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill={filled ? 'currentColor' : 'none'}
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
   </svg>
 )
 
@@ -69,30 +54,6 @@ export const Page: FC<MainWorkspaceViewProps> = ({ instanceId, navigation }) => 
     return () => navigation.setController(null)
   }, [id, navigation, snap, store, target])
 
-  // Favorite state for the star. The viewed tab is normally in the active
-  // profile, so the snapshot (which mirrors the active profile's favorites)
-  // drives it live; for the rare cross-profile tab, fall back to an async read.
-  const sameProfile = profileId === snap.activeProfileId
-  const [favOther, setFavOther] = React.useState(false)
-  React.useEffect(() => {
-    if (sameProfile || !url || !store) return
-    let alive = true
-    void store.ensureProfileLoaded(profileId).then(() => {
-      if (alive) setFavOther(store.isFavorite(profileId, url))
-    })
-    return () => {
-      alive = false
-    }
-  }, [sameProfile, profileId, url, store])
-  const isFav = !!url && (sameProfile ? snap.favorites.some((f) => f.url === url) : favOther)
-
-  const toggleFav = (): void => {
-    if (!url || !store) return
-    void store.toggleFavorite(profileId, { url, title, ts: Date.now() }).then((now) => {
-      if (!sameProfile) setFavOther(now)
-    })
-  }
-
   const [readyGuest, setReadyGuest] = React.useState<ReturnType<NonNullable<typeof store>['bindGuest']> | null>(null)
   const [loadError, setLoadError] = React.useState('')
   React.useEffect(() => {
@@ -113,6 +74,19 @@ export const Page: FC<MainWorkspaceViewProps> = ({ instanceId, navigation }) => 
     return () => clearWebContext(id)
   }, [id, url, title])
 
+  const profileRef = React.useRef<HTMLButtonElement>(null)
+  const openProfiles = (): void => {
+    const anchor = profileRef.current
+    if (!anchor || !store) return
+    void api.ui.openMenu(profileMenuItems({
+      profiles: switcherProfiles(snap.profiles),
+      shown: profile,
+      isPrivate: profile?.private === true,
+      onSelect: (next) => { if (next !== profileId) store.restoreTab(id, { url, title, profileId: next }) },
+      onPrivate: openPrivateTab
+    }), { anchor, align: 'end' })
+  }
+
   const go = (): void => {
     if (draft.trim() && store?.guestTarget(id) === target) store?.navigate(id, draft)
   }
@@ -120,15 +94,13 @@ export const Page: FC<MainWorkspaceViewProps> = ({ instanceId, navigation }) => 
   return (
     <div className="web-page">
       <div className="web-toolbar">
-        <div
-          className="web-toolbar-profile"
-          title={uiText('surfing.profile.current', { p0: profileName })}
-          aria-label={uiText('surfing.profile.current', { p0: profileName })}
-        >
-          {profile?.private
-            ? <IncognitoIcon className="web-profile-mark" />
-            : <ProfileMark icon={profile?.icon} name={profileName} className="web-profile-mark web-profile-mark--plain" />}
-          <span>{profileName}</span>
+        <div className="web-nav-group">
+          <button className="web-nav-btn" title={uiText('auto.cce7155371fc')} aria-label={uiText('auto.cce7155371fc')} onClick={() => { if (store?.guestTarget(id) === target) store?.reload(id) }}>
+            <NavIcon>
+              <polyline points="23 4 23 10 17 10" />
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+            </NavIcon>
+          </button>
         </div>
         <input
           className="web-address"
@@ -140,22 +112,17 @@ export const Page: FC<MainWorkspaceViewProps> = ({ instanceId, navigation }) => 
             if (e.key === 'Enter') go()
           }}
         />
-        <div className="web-nav-group">
-          <button className="web-nav-btn" title={uiText('auto.cce7155371fc')} aria-label={uiText('auto.cce7155371fc')} onClick={() => { if (store?.guestTarget(id) === target) store?.reload(id) }}>
-            <NavIcon>
-              <polyline points="23 4 23 10 17 10" />
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-            </NavIcon>
-          </button>
-        </div>
         <button
-          className={`web-nav-btn web-star${isFav ? ' is-active' : ''}`}
-          title={isFav ? uiText('auto.a0831985eb91') : uiText('auto.5dfbd9ba8ed9')}
-          aria-pressed={isFav}
-          disabled={!url}
-          onClick={toggleFav}
+          ref={profileRef}
+          className="web-toolbar-profile"
+          title={uiText('surfing.profile.current', { p0: profileName })}
+          aria-label={uiText('surfing.profile.current', { p0: profileName })}
+          aria-haspopup="menu"
+          onClick={openProfiles}
         >
-          <StarIcon filled={isFav} />
+          {profile?.private
+            ? <IncognitoIcon className="web-profile-mark" />
+            : <ProfileMark icon={profile?.icon} name={profileName} className="web-profile-mark web-profile-mark--plain" />}
         </button>
       </div>
       <div className="web-host" data-plugin-widget-layout="fill">{loadError ? <div role="alert">{loadError}</div> : target && readyGuest?.target === target ? <BrowserGuest key={`${id}:${profileId}`} instanceId={id} src={url || snap.settings.homepage || 'https://www.google.com'} partition={partitionFor(profileId)} requestFilter="filter.request" audioManaged onReady={readyGuest.onReady} /> : <api.ui.ContentLoader label={uiText('surfing.embed.loading')} />}</div>

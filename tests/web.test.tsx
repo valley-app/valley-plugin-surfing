@@ -78,9 +78,12 @@ describe('web plugin', () => {
     const snapshot = surface.getSnapshot('saved-tab')
     expect(snapshot?.item?.state).toMatchObject({ url: 'https://example.test/forest', profileId: 'default' })
     expect(snapshot?.bookmark).toMatchObject({ itemId: snapshot.item?.id, state: { url: 'https://example.test/forest', profileId: 'default' } })
-    expect(snapshot?.actions?.[0]).toMatchObject({ id: 'reading-list', label: 'Add page to Reading list' })
-    await snapshot?.actions?.[0].onSelect?.()
+    expect(snapshot?.actions?.map((action) => [action.id, action.label])).toEqual([['favorite', 'Add to Favorites'], ['reading-list', 'Add page to Reading list']])
+    await snapshot?.actions?.[1].onSelect?.({ newTab: false })
     expect(store.getSnapshot().readingList.map((page) => page.url)).toContain('https://example.test/forest')
+    await snapshot?.actions?.[0].onSelect?.({ newTab: false })
+    expect(store.isFavorite('default', 'https://example.test/forest')).toBe(true)
+    expect(surface.getSnapshot('saved-tab')?.actions?.[0]).toMatchObject({ id: 'favorite', label: 'Remove from Favorites' })
     await expect(surface.restore({ profileId: 'deleted', url: 'https://example.test/forest' }, 'saved-tab')).rejects.toThrow('no longer exists')
     expect(store.getTab('saved-tab')?.profileId).toBe('default')
     await surface.restore({ profileId: INCOGNITO_PROFILE_ID, url: 'https://private.example.test/' }, 'private-tab', { background: true })
@@ -138,7 +141,7 @@ describe('web plugin', () => {
     dispose()
   })
 
-  it('shows the actual tab profile in the website toolbar', async () => {
+  it('orders Reload, address and a round profile switch that moves the tab to another profile', async () => {
     const { api } = createMockValleyApi()
     const dispose = register(api)
     await tick()
@@ -149,13 +152,22 @@ describe('web plugin', () => {
     const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType<MainWorkspaceViewProps>][] } }).mock.calls
       .find(([id]) => id === 'surfing.page')
     render(React.createElement(call![1], { instanceId, navigation: { setController: vi.fn() } }))
-    const profile = screen.getByLabelText('Profile: Canopy')
-    expect(profile).toHaveTextContent('Canopy')
+    const profile = screen.getByRole('button', { name: 'Profile: Canopy' })
+    expect(profile).toHaveAttribute('aria-haspopup', 'menu')
     const toolbar = profile.closest('.web-toolbar')!
-    expect(toolbar.children[0]).toBe(profile)
+    expect(toolbar.children).toHaveLength(3)
+    expect(toolbar.children[0]).toHaveClass('web-nav-group')
     expect(toolbar.children[1]).toHaveClass('web-address')
-    expect(toolbar.children[2]).toHaveClass('web-nav-group')
-    expect(toolbar.children[3]).toHaveClass('web-star')
+    expect(toolbar.children[2]).toBe(profile)
+    expect(toolbar.querySelector('.web-star')).toBeNull()
+    let second = ''
+    await act(async () => { second = await store.createProfile('Meadow') })
+    const openMenu = vi.spyOn(api.ui, 'openMenu').mockResolvedValue(null)
+    fireEvent.click(profile)
+    const items = openMenu.mock.calls.at(-1)![0]
+    expect(items.map((item) => item.id ?? item.type)).toEqual(['default', second, 'separator', 'private', 'edit-profile'])
+    await act(async () => { items.find((item) => item.id === second)!.onSelect!({ newTab: false }) })
+    expect(store.getTab(instanceId)).toMatchObject({ profileId: second, url: 'https://example.com' })
     cleanup()
     dispose()
   })
@@ -291,7 +303,7 @@ describe('web plugin', () => {
     fireEvent.click(document.querySelector('.web-profile-btn')!)
     const item = menus.at(-1)?.find((entry) => entry.id === profileId)
     await act(async () => {
-      item?.onSelect?.()
+      item?.onSelect?.({ newTab: false })
       await tick()
     })
 
@@ -317,7 +329,7 @@ describe('web plugin', () => {
     fireEvent.click(document.querySelector('.web-profile-btn')!)
     const menu = menus.at(-1)!
     expect(menu.slice(-2).map((entry) => [entry.id, entry.label, entry.description])).toEqual([['private', 'New private tab', undefined], ['edit-profile', 'Edit profile', undefined]])
-    act(() => { menu.at(-1)!.onSelect?.() })
+    act(() => { menu.at(-1)!.onSelect?.({ newTab: false }) })
     expect(api.workspace.openOwnSettings).toHaveBeenCalledWith('profiles')
     cleanup()
     render(React.createElement(call.find(([id]) => id === 'surfing.settings')![1], { section: 'profiles' }))

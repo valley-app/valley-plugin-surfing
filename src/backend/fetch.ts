@@ -46,6 +46,24 @@ export async function fetchUrl(
   }
 }
 
+const FAVICON_MAX_BYTES = 256 * 1024
+const faviconSchema = z.object({ url: z.string().url().max(4096) }).strict()
+
+export async function fetchFavicon(api: Pick<PluginBackendApi, 'network'>, raw: unknown): Promise<{ contentType: string; bodyBase64: string } | null> {
+  const url = new URL(faviconSchema.parse(raw).url)
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  try {
+    const response = await api.network.fetch({ url: url.href, method: 'GET', headers: { accept: 'image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8', 'user-agent': HEADERS['user-agent'] }, timeoutMs: 10000, maxResponseBytes: FAVICON_MAX_BYTES })
+    if (response.status < 200 || response.status >= 300 || !response.bodyBase64) return null
+    const contentType = (Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? '').split(';')[0].trim().toLowerCase()
+    return { contentType, bodyBase64: response.bodyBase64 }
+  } catch {
+    return null
+  }
+}
+
 export function registerFetch(api: PluginBackendApi): () => void {
-  return api.rpc.handleOperation('fetch.url', (payload, context) => fetchUrl(context.api, payload, context.cancellation))
+  const offFetch = api.rpc.handleOperation('fetch.url', (payload, context) => fetchUrl(context.api, payload, context.cancellation))
+  const offFavicon = api.rpc.handle('favicon.fetch', (payload) => fetchFavicon(api, payload))
+  return () => { offFetch(); offFavicon() }
 }

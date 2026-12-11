@@ -1,5 +1,6 @@
 import { React, api } from './runtime'
 import type { FC, ReactNode } from 'react'
+import type { UiMenuItem } from '@valley/plugin-sdk'
 import { getStore, type WebAgentActivity } from './store'
 import { formatBytes } from './webFetch'
 import { useWeb, useActiveWebContext, useHostDateFormat } from './hooks'
@@ -165,6 +166,55 @@ const ListPane: FC<{ action?: ReactNode; children: ReactNode }> = ({ action, chi
 )
 
 /**
+ * The profile menu shared by the sidebar switcher and the page toolbar's round
+ * profile switch: profiles, a separator, New private tab and Edit profile, which
+ * opens the shown profile's settings page.
+ */
+export function profileMenuItems({ profiles, shown, isPrivate, onSelect, onPrivate }: {
+  profiles: WebProfile[]
+  shown: WebProfile | undefined
+  isPrivate: boolean
+  onSelect: (id: string) => void
+  onPrivate: () => void
+}): UiMenuItem[] {
+  return [
+    ...profiles.map((p) => ({
+      id: p.id,
+      label: p.name,
+      type: 'radio' as const,
+      checked: !isPrivate && p.id === shown?.id,
+      icon: <ProfileMark icon={p.icon} name={p.name} className="web-profile-mark web-profile-mark--plain" />,
+      onSelect: () => onSelect(p.id)
+    })),
+    { type: 'separator' as const },
+    {
+      id: 'private',
+      label: uiText('auto.b44a40a69a18'),
+      type: 'radio' as const,
+      checked: isPrivate,
+      icon: <IncognitoIcon />,
+      onSelect: onPrivate
+    },
+    {
+      id: 'edit-profile',
+      label: uiText('surfing.profile.edit'),
+      icon: <PencilIcon />,
+      enabled: Boolean(shown),
+      onSelect: () => { if (shown) openProfileSettings(shown.id) }
+    }
+  ]
+}
+
+/** A private tab runs in the Incognito session but leaves the sidebar on the
+ *  user's own profile (opening one is not a profile switch). */
+export function openPrivateTab(): void {
+  const store = getStore()
+  if (!store) return
+  const id = store.openTab('', INCOGNITO_PROFILE_ID)
+  api.workspace.openMainTab({ instanceId: id, title: uiText('auto.6f23a36f0aa1'), newTab: true })
+}
+
+/**
  * The profile switcher: a field-styled button that draws its own closed state and
  * opens the host's shared menu (so it follows Appearance → Action menus and stays
  * clamped to the viewport). The list ends in a permanent private-tab action, the
@@ -188,35 +238,7 @@ const ProfileButton: FC<{
   const open = (): void => {
     const anchor = ref.current
     if (!anchor) return
-    void api.ui.openMenu(
-      [
-        ...profiles.map((p) => ({
-          id: p.id,
-          label: p.name,
-          type: 'radio' as const,
-          checked: !isPrivate && p.id === shown?.id,
-          icon: <ProfileMark icon={p.icon} name={p.name} className="web-profile-mark web-profile-mark--plain" />,
-          onSelect: () => onSelect(p.id)
-        })),
-        { type: 'separator' as const },
-        {
-          id: 'private',
-          label: uiText('auto.b44a40a69a18'),
-          type: 'radio' as const,
-          checked: isPrivate,
-          icon: <IncognitoIcon />,
-          onSelect: onPrivate
-        },
-        {
-          id: 'edit-profile',
-          label: uiText('surfing.profile.edit'),
-          icon: <PencilIcon />,
-          enabled: Boolean(shown),
-          onSelect: () => { if (shown) openProfileSettings(shown.id) }
-        }
-      ],
-      { anchor, align: 'start' }
-    )
+    void api.ui.openMenu(profileMenuItems({ profiles, shown, isPrivate, onSelect, onPrivate }), { anchor, align: 'start' })
   }
   return (
     <button ref={ref} className="web-profile-btn" title={name} aria-haspopup="menu" onClick={open}>
@@ -278,15 +300,6 @@ export const Panel: FC = () => {
    *  homepage and the tab's own address bar takes over from here. */
   const openNewTab = (): void => {
     getStore()?.openUrl('')
-  }
-
-  /** A private tab runs in the Incognito session but leaves the sidebar on the
-   *  user's own profile (opening one is not a profile switch). */
-  const openPrivateTab = (): void => {
-    const store = getStore()
-    if (!store) return
-    const id = store.openTab('', INCOGNITO_PROFILE_ID)
-    api.workspace.openMainTab({ instanceId: id, title: uiText('auto.6f23a36f0aa1'), newTab: true })
   }
 
   const switchProfile = (id: string): void => {

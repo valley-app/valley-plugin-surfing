@@ -2,6 +2,8 @@
 
 Embedded browser: open websites as workspace tabs with isolated profiles, history and ad-blocking — and let the assistant drive pages (navigate, click, fill forms, screenshot).
 
+Each website tab shows the site’s favicon as its tab icon, fetched by the plugin backend without cookies and redrawn as a small image; private tabs keep the profile icon. The toolbar holds Reload, the address field and a round profile switch that moves the tab to another profile, opens a private tab or edits the profile. The ⋯ menu adds the page to Favorites or the Reading list.
+
 Web audio uses Valley’s shared media coordinator while its tab or URL file is open. Managed guests start muted and become audible only after the coordinator accepts playback. Readable HTML players expose confirmed transport controls and one-second position samples; state changes publish immediately. Players inside inaccessible frames or using Web Audio expose only native output muting, without claiming their internal timeline stopped. Closing the owning surface silences and destroys its guest, so web audio does not continue in the background. Lost command confirmations remain unknown and are never replayed automatically.
 
 Open `.url` Internet shortcuts to view their saved HTTP(S) website. Edit the address and choose **Save URL** (or press Enter) to update the shortcut while preserving its other fields and line endings. **Reload file** discards the address draft and reads the latest file. Conflicting external edits are never overwritten.
@@ -14,7 +16,7 @@ The assistant tool `browser_fetch_url` fetches a URL and returns its readable co
 
 Archive viewers reload after external file changes and provide **Reload file** for retrying failed or changed reads. Reads use temporary read-only realm storage grants and 512 KiB chunks. Files and expanded preview resources are limited to 64 MiB; MHTML parsing also limits nesting to 20 levels and MIME parts to 10,000. HAR lists show 100 requests per page. No archive content is written or uploaded.
 
-This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 6.
+This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 8 (raster tab icons need SDK 8.18; older hosts show the manifest icon).
 
 This is an external plugin and is not bundled with Valley. An installed copy lives in the realm's `.valley/plugins/packages/github/surfing/` (installed from GitHub) or `.valley/plugins/packages/local/surfing/` (installed from a local package). Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/surfing/`) keep their existing locations.
 

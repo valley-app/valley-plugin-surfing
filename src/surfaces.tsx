@@ -4,7 +4,8 @@ import { surfingCommandResult } from './commandResults'
 import { api, React } from './runtime'
 import type { WebStore } from './store'
 import { canDeleteProfile, canHideProfile, INCOGNITO_PROFILE_ID, profileSettingsPatchSchema } from './profiles'
-import { EyeglassesIcon } from './icons'
+import { EyeglassesIcon, StarIcon } from './icons'
+import { faviconFor, subscribeFavicons } from './favicons'
 import { uiText } from './localization'
 import type { InteropValueSchema } from '@valley/plugin-sdk'
 import { readSurfingFileBookmark, subscribeSurfingFileBookmarks, updateSurfingFileBookmark, type SurfingFileBookmarkState } from './workspaceDetails'
@@ -153,7 +154,7 @@ export function registerSurfingSurfaces(pluginApi: ValleyPluginApi, store: WebSt
   const filePath = (value: unknown): value is string => typeof value === 'string' && /\.(?:url|mht(?:ml)?|har)$/i.test(value)
   const surfaces = ['main_workspace', 'left_sidebar'] as const
   const offs = surfaces.map((surface) => provideBookmarkSurface(pluginApi, {
-    id: `surfing.${surface}`, surface, subscribe: listener => { const offStore = store.subscribe(listener), offFiles = subscribeSurfingFileBookmarks(pluginApi, listener); return () => { offStore(); offFiles() } },
+    id: `surfing.${surface}`, surface, subscribe: listener => { const offStore = store.subscribe(listener), offFiles = subscribeSurfingFileBookmarks(pluginApi, listener), offIcons = surface === 'main_workspace' ? subscribeFavicons(listener) : () => {}; return () => { offStore(); offFiles(); offIcons() } },
     getSnapshot: (instanceId) => {
       if (surface === 'main_workspace' && filePath(instanceId)) {
         const state = readSurfingFileBookmark(pluginApi, instanceId)
@@ -165,6 +166,16 @@ export function registerSurfingSurfaces(pluginApi: ValleyPluginApi, store: WebSt
       const tab = surface === 'main_workspace' ? store.getTab(instanceId ?? '__single') : undefined
       const profile = profileFor(store, tab?.profileId ?? snapshot.activeProfileId)
       const view = { profileId: profile.id }
+      const favorite = Boolean(tab?.url) && store.isFavorite(profile.id, tab!.url)
+      const favoriteAction = tab?.url ? [{
+        id: 'favorite',
+        label: uiText(favorite ? 'auto.a0831985eb91' : 'auto.5dfbd9ba8ed9'),
+        icon: <StarIcon filled={favorite} />,
+        onSelect: async () => {
+          await store.ensureProfileLoaded(profile.id)
+          await store.toggleFavorite(profile.id, { url: tab.url, title: tab.title, ts: Date.now() })
+        }
+      }] : []
       const readingAction = tab?.url && !profile.private ? [{
         id: 'reading-list',
         label: uiText('surfing.readingList.add'),
@@ -174,10 +185,12 @@ export function registerSurfingSurfaces(pluginApi: ValleyPluginApi, store: WebSt
           await store.addToReadingList(profile.id, { url: tab.url, title: tab.title, ts: Date.now() })
         }
       }] : []
+      const favicon = surface === 'main_workspace' && tab?.url && !profile.private ? faviconFor(pluginApi, tab.url, tab.metadata) : undefined
       return { title: profile.private ? profile.name : tab?.title || tab?.url || profile.name, view,
+        ...(favicon ? { visual: { kind: 'icon' as const, src: favicon } } : {}),
         ...(tab && tab.url && !profile.private ? { item: { id: JSON.stringify([profile.id, tab.url]), title: tab.title || tab.url, state: { ...view, url: tab.url, title: tab.title } } }
           : surface === 'left_sidebar' ? { item: { id: profile.id, title: profile.name, state: view } } : {}),
-        ...(surface === 'main_workspace' ? { actions: readingAction } : {}),
+        ...(surface === 'main_workspace' ? { actions: [...favoriteAction, ...readingAction] } : {}),
         ...(tab ? { navigation: { canGoBack: store.canGoBack(instanceId ?? '__single'), canGoForward: store.canGoForward(instanceId ?? '__single'), goBack: () => store.goBack(instanceId ?? '__single'), goForward: () => store.goForward(instanceId ?? '__single') } } : {})
       }
     },

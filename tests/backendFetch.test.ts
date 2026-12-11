@@ -1,7 +1,7 @@
 import { assertCommandOutput } from './commandContracts'
 import { describe, expect, it, vi } from 'vitest'
 import type { PluginBackendApi } from '@valley/plugin-sdk'
-import { fetchUrl } from '../src/backend/fetch'
+import { fetchFavicon, fetchUrl } from '../src/backend/fetch'
 
 function backend(fetch: (request: { url: string; requestId?: string }) => Promise<unknown>) {
   const network = { fetch: vi.fn(fetch), cancel: vi.fn(async () => true) }
@@ -69,5 +69,18 @@ describe('backend URL fetch', () => {
     await expect(fetchUrl(api, { url: 'https://forest.example/' }, controller.signal)).rejects.toThrow('Network request cancelled')
     expect(requestId).toMatch(/^surfing-fetch-/)
     expect(network.cancel).toHaveBeenCalledWith(requestId)
+  })
+
+  it('fetches a favicon with a size limit and answers null instead of failing', async () => {
+    const { api, network } = backend(async () => ({ status: 200, headers: { 'Content-Type': 'image/PNG; q=1' }, bodyBase64: 'iVBORw0K' }))
+    expect(await fetchFavicon(api, { url: 'https://forest.example/icon.png' })).toEqual({ contentType: 'image/png', bodyBase64: 'iVBORw0K' })
+    expect(network.fetch).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://forest.example/icon.png', method: 'GET', maxResponseBytes: 256 * 1024 }))
+    network.fetch.mockClear()
+    expect(await fetchFavicon(api, { url: 'file:///etc/hosts' })).toBeNull()
+    expect(network.fetch).not.toHaveBeenCalled()
+    network.fetch.mockResolvedValueOnce({ status: 404, headers: {}, bodyBase64: 'AA==' })
+    expect(await fetchFavicon(api, { url: 'https://forest.example/favicon.ico' })).toBeNull()
+    network.fetch.mockRejectedValueOnce(new Error('timed out'))
+    expect(await fetchFavicon(api, { url: 'https://forest.example/favicon.ico' })).toBeNull()
   })
 })

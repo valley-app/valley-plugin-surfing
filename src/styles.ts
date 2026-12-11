@@ -7,9 +7,9 @@ const CSS = `
 .web-nav-btn svg { display:block; }
 .web-address { flex:1; min-width:0; height:30px; padding:0 12px; border:1px solid var(--border-medium); border-radius:7px; background:var(--container-color-alt); color:var(--text-color); font-size:0.75rem; outline:none; }
 .web-address:focus { border-color:var(--accent-color); }
-.web-toolbar-profile { display:flex; align-items:center; gap:5px; flex:0 1 auto; max-width:150px; min-width:0; height:26px; padding:0 7px; border:1px solid var(--border-light); border-radius:999px; color:var(--text-secondary); font-size:0.6875rem; }
-.web-toolbar-profile > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.web-toolbar-profile .web-profile-mark { width:16px; height:16px; font-size:11px; }
+.web-toolbar-profile { display:grid; place-items:center; flex:0 0 auto; width:28px; height:28px; padding:0; border:1px solid var(--border-medium); border-radius:50%; background:none; color:var(--text-secondary); cursor:pointer; }
+.web-toolbar-profile:hover { background:var(--hover-bg); color:var(--text-color); }
+.web-toolbar-profile .web-profile-mark { width:16px; height:16px; font-size:12px; }
 .web-toolbar-profile .web-profile-mark svg { width:14px; height:14px; }
 .web-host { flex:1; min-height:0; position:relative; display:flex; }
 .web-host webview, .web-host .web-guest { flex:1; width:100%; height:100%; border:0; }
@@ -37,10 +37,6 @@ const CSS = `
 .web-har-pairs dt { color:var(--text-secondary); }
 .web-har-pairs dd { margin:0; white-space:pre-wrap; }
 
-/* Favorite star in the page toolbar (reuses .web-nav-btn sizing). */
-.web-star.is-active { color:var(--accent-color); }
-.web-star:disabled { opacity:.4; cursor:default; }
-.web-star:disabled:hover { background:none; color:var(--text-secondary); }
 
 .web-panel.panel-body { padding:0; display:flex; flex-direction:column; min-height:0; overflow-y:auto; }
 
@@ -113,9 +109,6 @@ const CSS = `
 .web-metadata-icon { display:flex; align-items:center; min-width:0; }
 .web-metadata-icon img { width:24px; height:24px; flex:0 0 auto; border-radius:5px; object-fit:contain; }
 
-@media (max-width:720px) {
-  .web-toolbar-profile { max-width:96px; }
-}
 /* An Internet shortcut's toolbar is its own bar below the host path bar, so it reserves no host controls;
    narrow panes show its actions as icons, and the narrowest move them into a second bar. */
 .web-shortcut { container-type:inline-size; }
