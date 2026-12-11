@@ -280,6 +280,7 @@
   "surfing.folder.deleteMessage": "Sus subcarpetas y páginas guardadas también se eliminan.",
   "surfing.folder.nameLabel": "Nombre de la carpeta",
   "surfing.saved.nameLabel": "Nombre",
+  "surfing.saved.more": "Más acciones",
   "surfing.saved.rename": "Cambiar nombre",
   "surfing.saved.openNewTab": "Abrir en una pestaña nueva",
   "surfing.saved.moveTo": "Mover a",

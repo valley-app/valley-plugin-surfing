@@ -280,6 +280,7 @@
   "surfing.folder.deleteMessage": "其中的子文件夹和已保存的页面也会一并删除。",
   "surfing.folder.nameLabel": "文件夹名称",
   "surfing.saved.nameLabel": "名称",
+  "surfing.saved.more": "更多操作",
   "surfing.saved.rename": "重命名",
   "surfing.saved.openNewTab": "在新标签页中打开",
   "surfing.saved.moveTo": "移动到",

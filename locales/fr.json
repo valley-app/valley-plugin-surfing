@@ -280,6 +280,7 @@
   "surfing.folder.deleteMessage": "Ses sous-dossiers et pages enregistrées sont supprimés avec lui.",
   "surfing.folder.nameLabel": "Nom du dossier",
   "surfing.saved.nameLabel": "Nom",
+  "surfing.saved.more": "Plus d’actions",
   "surfing.saved.rename": "Renommer",
   "surfing.saved.openNewTab": "Ouvrir dans un nouvel onglet",
   "surfing.saved.moveTo": "Déplacer vers",

@@ -280,6 +280,7 @@
   "surfing.folder.deleteMessage": "Its subfolders and saved pages are removed with it.",
   "surfing.folder.nameLabel": "Folder name",
   "surfing.saved.nameLabel": "Name",
+  "surfing.saved.more": "More actions",
   "surfing.saved.rename": "Rename",
   "surfing.saved.openNewTab": "Open in new tab",
   "surfing.saved.moveTo": "Move to",

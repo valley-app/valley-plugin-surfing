@@ -1164,7 +1164,12 @@ describe('sidebar lists', () => {
   const dataTransfer = () => ({ setData: vi.fn(), getData: vi.fn(() => ''), effectAllowed: '', dropEffect: '' })
 
   it('shows favorites with their site icon on the left, renames them, makes folders and drops pages into them', async () => {
-    const { api } = createMockValleyApi()
+    const { api, menus } = createMockValleyApi()
+    const choose = (id: string): void => {
+      const item = (menus.at(-1) as { id?: string; icon?: unknown; onSelect?: () => void }[]).find((entry) => entry.id === id)!
+      expect(item.icon).toBeTruthy()
+      act(() => item.onSelect!())
+    }
     const dispose = register(api)
     await tick()
     const store = getStore()!
@@ -1175,13 +1180,20 @@ describe('sidebar lists', () => {
     expect(row.querySelector('.web-list-open')!.firstElementChild!.classList.contains('web-list-favicon')).toBe(true)
     expect(document.querySelector('[title*="forest.example"]')).toBeNull()
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Rename' }))
+    expect(within(row).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([null, 'More actions'])
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions' }))
+    await waitFor(() => expect(menus).toHaveLength(1))
+    expect((menus[0] as { id?: string }[]).map((entry) => entry.id)).toEqual(['open', 'rename', 'move', undefined, 'remove'])
+    choose('rename')
     const input = screen.getByRole('textbox', { name: 'Name' })
     fireEvent.change(input, { target: { value: 'Woods' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(store.getSnapshot().favorites[0].title).toBe('Woods'))
 
-    fireEvent.click(screen.getByRole('button', { name: 'New folder' }))
+    expect(screen.queryByRole('button', { name: 'New folder' })).toBeNull()
+    fireEvent.contextMenu(document.querySelector('.web-saved-tree')!)
+    await waitFor(() => expect(menus).toHaveLength(2))
+    choose('new-folder')
     const name = await screen.findByRole('textbox', { name: 'Folder name' })
     fireEvent.change(name, { target: { value: 'Moss' } })
     fireEvent.keyDown(name, { key: 'Enter' })

@@ -97,6 +97,22 @@ export const FolderPlusIcon = (p: IconProps): ReactElement => (
   </Svg>
 )
 
+export const MoreIcon = (p: IconProps): ReactElement => (
+  <Svg {...p}>
+    <circle cx="5" cy="12" r="1" />
+    <circle cx="12" cy="12" r="1" />
+    <circle cx="19" cy="12" r="1" />
+  </Svg>
+)
+
+export const OpenTabIcon = (p: IconProps): ReactElement => (
+  <Svg {...p}>
+    <path d="M14 4h6v6" />
+    <path d="M20 4l-9 9" />
+    <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+  </Svg>
+)
+
 export const GlobeIcon = (p: IconProps): ReactElement => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="9" />
