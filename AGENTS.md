@@ -14,6 +14,10 @@ Surfing is an embedded browser: websites open as workspace tabs with isolated pr
 - Valley Bookmarks and every Surfing Reading list control use visibly distinct bookmark and eyeglasses glyphs.
 - Website Metadata precedes Profile Metadata and shows read-only Markdown rows in this order: Title, URL, Security, favicon preview, website icon URL, Language. Never render Title or URL as inputs, and omit Profile there. Profile Metadata uses `FaUser` and contains exactly Profile, Private and Hidden, in that order.
 - Clearing History requires an explicit modal choice between Cancel and Clear.
+- Favorites, Reading list, Timeline and Assistant rows never carry a URL `title` tooltip (11 Dec): links can be very long. Saved rows show the site favicon on the left.
+- Favorites and the Reading list hold nested folders to any depth (`saved_folders`, `saved_pages.folderId`); items are renamed in place, moved by drag and drop (before, after or into a folder) and through the context menu's Move to. Deleting a non-empty folder asks first and removes its subfolders and pages.
+- Timeline deletes single entries directly and whole groups (This afternoon, Last week, …) only after a Cancel/Delete modal.
+- Live drag-and-drop checks: background computer-use drags start no native drag in the dev window; drive them over CDP with `Input.setInterceptDrags` and `Input.dispatchDragEvent` on the verified instance.
 - The sidebar profile dropdown lists profiles, a separator, New private tab (no description line) and Edit profile, which opens Settings → Profiles at the shown profile's page.
 
 ### Profile settings

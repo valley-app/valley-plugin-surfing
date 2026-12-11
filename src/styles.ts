@@ -69,7 +69,7 @@ const CSS = `
 .web-group-label::after { content:""; flex:1; height:1px; background:var(--border-light); }
 
 .web-list { display:flex; flex-direction:column; padding:0 0 6px; }
-.web-list-row { display:flex; align-items:center; gap:2px; border-bottom:1px solid var(--border-light); }
+.web-list-row { position:relative; display:flex; align-items:center; gap:2px; border-bottom:1px solid var(--border-light); }
 .web-list-row:hover { background:var(--hover-bg); }
 .web-list-row:focus-within { background:var(--hover-bg); }
 .web-list-open { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; padding:7px 10px; border:none; background:none; text-align:left; cursor:pointer; -webkit-app-region:no-drag; }
@@ -80,6 +80,31 @@ const CSS = `
 .web-list-row:hover .web-list-remove, .web-list-row:focus-within .web-list-remove { opacity:1; }
 .web-list-remove:hover { background:var(--container-color); color:var(--text-color); }
 .web-list-tab { position:relative; }
+.web-saved-tree { display:flex; flex-direction:column; padding-bottom:36px; }
+.web-saved-tree.is-drop-root { box-shadow:inset 0 calc(-1 * var(--drop-line, 2px)) 0 var(--drop-indicator-color, var(--accent-color)); }
+.web-saved-open { flex-direction:row; align-items:center; gap:8px; padding-left:calc(10px + var(--web-depth, 0) * 14px); }
+.web-saved-text { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+.web-list-favicon { flex:0 0 auto; width:16px; height:16px; border-radius:3px; object-fit:contain; }
+.web-list-favicon--blank { color:var(--text-tertiary); }
+.web-folder-row .web-saved-open { padding-top:6px; padding-bottom:6px; gap:6px; }
+.web-folder-row .web-list-title { flex:1; min-width:0; }
+.web-folder-chevron { flex:0 0 auto; width:12px; height:12px; color:var(--text-tertiary); transition:transform var(--duration-fast, .12s) ease; }
+.web-folder-chevron.is-open { transform:rotate(90deg); }
+.web-folder-icon { flex:0 0 auto; width:16px; height:16px; color:var(--text-secondary); }
+.web-folder-count { flex:0 0 auto; font-size:0.6875rem; color:var(--text-tertiary); }
+.web-list-action { display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:22px; height:22px; padding:0; border:none; border-radius:5px; background:none; color:var(--text-tertiary); cursor:pointer; opacity:0; -webkit-app-region:no-drag; }
+.web-list-action svg, .web-group-delete svg { width:13px; height:13px; }
+.web-list-row:hover .web-list-action, .web-list-row:focus-within .web-list-action { opacity:1; }
+.web-list-action:hover { background:var(--container-color); color:var(--text-color); }
+.web-rename-input { flex:1; min-width:0; height:22px; padding:0 6px; border:1px solid var(--accent-color); border-radius:5px; background:var(--input-bg, var(--bg-color)); color:var(--text-color); font:inherit; font-size:0.75rem; outline:none; }
+.web-list-row.is-drop-before::before, .web-list-row.is-drop-after::after { content:""; position:absolute; left:0; right:0; height:var(--drop-line, 2px); background:var(--drop-indicator-color, var(--accent-color)); pointer-events:none; z-index:1; }
+.web-list-row.is-drop-before::before { top:-1px; }
+.web-list-row.is-drop-after::after { bottom:-1px; }
+.web-list-row.is-drop-into { background:var(--drop-indicator-fill, var(--hover-bg)); box-shadow:inset 0 0 0 1px var(--drop-indicator-color, var(--accent-color)); }
+.web-group-label::after { order:1; }
+.web-group-delete { order:2; display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:20px; height:20px; margin:-4px -4px -4px 0; padding:0; border:none; border-radius:5px; background:none; color:var(--text-tertiary); cursor:pointer; opacity:0; -webkit-app-region:no-drag; }
+.web-group:hover .web-group-delete, .web-group-delete:focus-visible { opacity:1; }
+.web-group-delete:hover { background:var(--hover-bg); color:var(--negative-color, #e5484d); }
 .web-list-tab-dot { position:absolute; top:3px; right:3px; width:6px; height:6px; border-radius:50%; background:var(--accent-color); animation:web-activity-pulse 1.2s ease-in-out infinite; }
 .web-activity-mark { display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:16px; margin-left:8px; color:var(--text-tertiary); }
 .web-activity-row .web-list-open { padding-left:6px; }

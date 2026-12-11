@@ -26,7 +26,7 @@ const action = { anyOf: [object({ info: text }), object({ done: { const: true } 
 const fetched = object({ url: text, title: text, status: nullable({ type: 'integer', minimum: 100, maximum: 599 }), contentType: text, bytes: count, durationMs: { type: 'number', minimum: 0 }, mode: { enum: ['fetch', 'rendered'] }, cached: { type: 'boolean' }, startIndex: count, nextStartIndex: nullable(count), totalChars: count, content: { type: 'string', maxLength: 50000 }, instanceId: text }, ['url', 'title', 'status', 'contentType', 'bytes', 'durationMs', 'mode', 'cached', 'startIndex', 'nextStartIndex', 'totalChars', 'content'])
 const profileId = object({ profileId: text })
 const profileSettings = object({ profile, revision: { type: 'string', pattern: '^[a-f0-9]{64}$(?![\\s\\S])' } })
-const saved = object({ profileId: text, kind: { enum: ['favorite', 'reading'] }, url: text, title: text, ts: count, position: count })
+const saved = object({ profileId: text, kind: { enum: ['favorite', 'reading'] }, url: text, title: text, ts: count, position: count, folderId: { anyOf: [text, { type: 'null' }] } })
 export const surfingCommandResults: Record<string, Record<string, unknown>> = {
   open: opened, list: object({ tabs: array(object({ ...tab.properties, profileId: text })) }), switch: object({ instanceId: text }), close: object({ instanceId: text }),
   clip: { anyOf: [object({ cancelled: { const: true } }), object({ relPath: text, url: text, title: text })] }, fetch: fetched, 'fetch-rendered': fetched,

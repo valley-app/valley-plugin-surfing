@@ -4,6 +4,8 @@ Embedded browser: open websites as workspace tabs with isolated profiles, histor
 
 Each website tab shows the site’s favicon as its tab icon, fetched by the plugin backend without cookies and redrawn as a small image; private tabs keep the profile icon. The toolbar holds Reload, the address field and a round profile switch that moves the tab to another profile, opens a private tab or edits the profile. The ⋯ menu adds the page to Favorites or the Reading list.
 
+Favorites and the Reading list show each site's favicon and can be organized in nested folders: rename pages and folders in place, drag them before, after or into a folder, or use Move to in the context menu. The Timeline deletes single entries or a whole group such as This afternoon or Last week. Sidebar rows never show the full URL as a tooltip.
+
 Web audio uses Valley’s shared media coordinator while its tab or URL file is open. Managed guests start muted and become audible only after the coordinator accepts playback. Readable HTML players expose confirmed transport controls and one-second position samples; state changes publish immediately. Players inside inaccessible frames or using Web Audio expose only native output muting, without claiming their internal timeline stopped. Closing the owning surface silences and destroys its guest, so web audio does not continue in the background. Lost command confirmations remain unknown and are never replayed automatically.
 
 Open `.url` Internet shortcuts to view their saved HTTP(S) website. Edit the address and choose **Save URL** (or press Enter) to update the shortcut while preserving its other fields and line endings. **Reload file** discards the address draft and reads the latest file. Conflicting external edits are never overwritten.

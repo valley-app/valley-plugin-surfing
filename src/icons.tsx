@@ -84,6 +84,26 @@ export const ChevronIcon = (p: IconProps): ReactElement => (
   </Svg>
 )
 
+export const FolderIcon = (p: IconProps): ReactElement => (
+  <Svg {...p}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+  </Svg>
+)
+
+export const FolderPlusIcon = (p: IconProps): ReactElement => (
+  <Svg {...p}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+    <path d="M12 10v6M9 13h6" />
+  </Svg>
+)
+
+export const GlobeIcon = (p: IconProps): ReactElement => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+  </Svg>
+)
+
 /** Row affordance on a settings list page — "this opens its own page". */
 export const ChevronRightIcon = (p: IconProps): ReactElement => (
   <Svg {...p}>

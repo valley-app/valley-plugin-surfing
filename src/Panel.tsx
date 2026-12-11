@@ -5,15 +5,18 @@ import { getStore, type WebAgentActivity } from './store'
 import { formatBytes } from './webFetch'
 import { useWeb, useActiveWebContext, useHostDateFormat } from './hooks'
 import {
+  folderFamily,
   formatHistoryTimestamp,
   groupHistory,
   INCOGNITO_PROFILE_ID,
   switcherProfiles,
+  type SavedFolder,
   type SavedPage,
   type TimelineGroupKey,
   type WebProfile
 } from './profiles'
-import { ChevronIcon, ValleyIcon, EyeglassesIcon, IncognitoIcon, PencilIcon, ProfileMark } from './icons'
+import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, FolderPlusIcon, GlobeIcon, IncognitoIcon, PencilIcon, ProfileMark, TrashIcon } from './icons'
+import { faviconFor, subscribeFavicons } from './favicons'
 import { openProfileSettings } from './Settings'
 import { uiText } from './localization'
 
@@ -146,7 +149,7 @@ function activityDetail(entry: WebAgentActivity): string {
 }
 
 const ActivityRow: FC<{ entry: WebAgentActivity; onOpen: (e: React.MouseEvent) => void }> = ({ entry, onOpen }) => (
-  <div className={`web-list-row web-activity-row is-${entry.state}`} title={entry.url}>
+  <div className={`web-list-row web-activity-row is-${entry.state}`}>
     <span className="web-activity-mark" aria-label={uiText(`surfing.activity.state.${entry.state}`)}>
       {entry.state === 'running' ? <span className="web-activity-spinner" /> : entry.state === 'done' ? <CheckIcon /> : <FailedIcon />}
     </span>
@@ -249,27 +252,350 @@ const ProfileButton: FC<{
   )
 }
 
-const SavedRow: FC<{
+/** Timeline row: title, host and time, with a delete button. Rows never carry the full address as a tooltip. */
+const HistoryRow: FC<{
   page: SavedPage
-  timestamp?: string
+  timestamp: string
   onOpen: (e: React.MouseEvent) => void
-  onRemove?: () => void
-}> = ({ page, timestamp, onOpen, onRemove }) => (
-  <div className="web-list-row" title={page.url}>
+  onDelete?: () => void
+  onMenu: (e: React.MouseEvent) => void
+}> = ({ page, timestamp, onOpen, onDelete, onMenu }) => (
+  <div className="web-list-row" onContextMenu={onMenu}>
     <button className="web-list-open" onClick={onOpen} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onOpen(e) } }}>
       <span className="web-list-title">{page.title || page.url}</span>
       <span className="web-list-url">
         {hostOf(page.url)}
-        {timestamp && <span className="web-list-ts"> · {timestamp}</span>}
+        <span className="web-list-ts"> · {timestamp}</span>
       </span>
     </button>
-    {onRemove && (
-      <button className="web-list-remove" title={uiText('auto.e963907dac5c')} onClick={onRemove}>
+    {onDelete && (
+      <button className="web-list-remove" title={uiText('surfing.history.deleteEntry')} aria-label={uiText('surfing.history.deleteEntry')} onClick={onDelete}>
         ×
       </button>
     )}
   </div>
 )
+
+/** The site icon of a saved page, falling back to a globe until (or unless) the site has one. */
+const Favicon: FC<{ url: string }> = ({ url }) => {
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0)
+  React.useEffect(() => subscribeFavicons(redraw), [])
+  const icon = faviconFor(api, url, {})
+  return icon
+    ? <img className="web-list-favicon" src={icon} alt="" draggable={false} />
+    : <GlobeIcon className="web-list-favicon web-list-favicon--blank" />
+}
+
+/** Inline name editor for a page or folder row: Enter or leaving the field saves, Escape cancels. */
+const RenameInput: FC<{ value: string; label: string; onDone: (value: string | null) => void }> = ({ value, label, onDone }) => {
+  const done = React.useRef(false)
+  const finish = (next: string | null): void => {
+    if (done.current) return
+    done.current = true
+    onDone(next)
+  }
+  return (
+    <input
+      className="web-rename-input"
+      aria-label={label}
+      defaultValue={value}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') { e.preventDefault(); finish(e.currentTarget.value) }
+        if (e.key === 'Escape') { e.preventDefault(); finish(null) }
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+    />
+  )
+}
+
+type SavedKind = 'favorite' | 'reading'
+type SavedItem = { type: 'page'; page: SavedPage } | { type: 'folder'; folder: SavedFolder }
+type DropZone = 'before' | 'after' | 'into'
+const itemKey = (item: SavedItem): string => item.type === 'page' ? `p:${item.page.url}` : `f:${item.folder.id}`
+const itemParent = (item: SavedItem): string | undefined => item.type === 'page' ? item.page.folderId : item.folder.parentId
+const storeItem = (item: SavedItem): { type: 'page'; url: string } | { type: 'folder'; id: string } =>
+  item.type === 'page' ? { type: 'page', url: item.page.url } : { type: 'folder', id: item.folder.id }
+
+/** Folders open in this window stay open while the sidebar switches lists. */
+const expandedFolders = new Set<string>()
+
+/** Each folder's path from the top level ("Work / Reading"), for the Move to menu. */
+function folderPaths(folders: SavedFolder[]): Map<string, string> {
+  const byId = new Map(folders.map((f) => [f.id, f]))
+  const paths = new Map<string, string>()
+  for (const folder of folders) {
+    const names: string[] = []
+    const seen = new Set<string>()
+    for (let at: SavedFolder | undefined = folder; at && !seen.has(at.id); at = at.parentId ? byId.get(at.parentId) : undefined) {
+      seen.add(at.id)
+      names.unshift(at.name)
+    }
+    paths.set(folder.id, names.join(' / '))
+  }
+  return paths
+}
+
+/**
+ * Favorites or Reading list as a folder tree: folders (nested to any depth) list
+ * before pages at every level. Rows drag onto a folder to move into it, or above
+ * and below a row to reorder; a drop on the empty list area moves to the top
+ * level. Every row also has a context menu (Rename, Move to, Remove) so nothing
+ * needs a pointer drag.
+ */
+const SavedTree: FC<{
+  kind: SavedKind
+  profileId: string
+  pages: SavedPage[]
+  folders: SavedFolder[]
+  emptyText: string
+  editing: string | null
+  setEditing: (key: string | null) => void
+  onOpen: (page: SavedPage, e: React.MouseEvent) => void
+  onNewFolder: (parentId?: string) => void
+}> = ({ kind, profileId, pages, folders, emptyText, editing, setEditing, onOpen, onNewFolder }) => {
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0)
+  const [drop, setDrop] = React.useState<{ key: string; zone: DropZone } | null>(null)
+  const dragging = React.useRef<SavedItem | null>(null)
+  const store = getStore()
+
+  const counts = React.useMemo(() => {
+    const parents = new Map(folders.map((f) => [f.id, f.parentId]))
+    const result = new Map<string, number>()
+    for (const page of pages) {
+      const seen = new Set<string>()
+      for (let at = page.folderId; at && parents.has(at) && !seen.has(at); at = parents.get(at)) {
+        seen.add(at)
+        result.set(at, (result.get(at) ?? 0) + 1)
+      }
+    }
+    return result
+  }, [pages, folders])
+
+  const setOpen = (id: string, open: boolean): void => {
+    if (open) expandedFolders.add(id)
+    else expandedFolders.delete(id)
+    redraw()
+  }
+
+  const move = (item: SavedItem, parentId: string | undefined, index: number): void => {
+    if (parentId) setOpen(parentId, true)
+    void store?.moveSaved(profileId, kind, storeItem(item), parentId, index)
+  }
+
+  const remove = async (item: SavedItem): Promise<void> => {
+    if (!store) return
+    if (item.type === 'page') { await store.removeSaved(profileId, kind, item.page.url); return }
+    const family = folderFamily(folders, item.folder.id)
+    if (family.size > 1 || pages.some((p) => p.folderId && family.has(p.folderId))) {
+      const choice = await api.ui.confirm({
+        title: uiText('surfing.folder.deleteTitle', { p0: item.folder.name }),
+        message: uiText('surfing.folder.deleteMessage'),
+        actions: [
+          { label: uiText('auto.77dfd2135f4d'), value: 'cancel', variant: 'ghost' },
+          { label: uiText('auto.f6fdbe48dc54'), value: 'delete', variant: 'danger' }
+        ]
+      })
+      if (choice !== 'delete') return
+    }
+    await store.deleteSavedFolder(profileId, kind, item.folder.id)
+  }
+
+  const rename = (item: SavedItem, value: string | null): void => {
+    setEditing(null)
+    if (value === null || !store) return
+    if (item.type === 'page') void store.renameSaved(profileId, kind, item.page.url, value)
+    else void store.renameSavedFolder(profileId, kind, item.folder.id, value)
+  }
+
+  const openMenu = (item: SavedItem, e: React.MouseEvent): void => {
+    e.preventDefault()
+    const paths = folderPaths(folders)
+    const blocked = item.type === 'folder' ? folderFamily(folders, item.folder.id) : new Set<string>()
+    const current = itemParent(item)
+    const targets = [
+      { id: 'move:', label: uiText('surfing.saved.topLevel'), parentId: undefined as string | undefined },
+      ...folders.filter((f) => !blocked.has(f.id)).map((f) => ({ id: `move:${f.id}`, label: paths.get(f.id) ?? f.name, parentId: f.id as string | undefined }))
+    ]
+    const items: UiMenuItem[] = [
+      ...(item.type === 'page'
+        ? [{ id: 'open', label: uiText('surfing.saved.openNewTab'), onSelect: () => { store?.openUrl(item.page.url, item.page.title) } }]
+        : [{ id: 'subfolder', label: uiText('surfing.folder.newSub'), icon: <FolderPlusIcon />, onSelect: () => onNewFolder(item.folder.id) }]),
+      { id: 'rename', label: uiText('surfing.saved.rename'), icon: <PencilIcon />, onSelect: () => setEditing(itemKey(item)) },
+      {
+        id: 'move',
+        label: uiText('surfing.saved.moveTo'),
+        icon: <FolderIcon />,
+        submenu: targets.map((target) => ({
+          id: target.id,
+          label: target.label,
+          type: 'radio' as const,
+          checked: target.parentId === current,
+          onSelect: () => { if (target.parentId !== current) move(item, target.parentId, Number.MAX_SAFE_INTEGER) }
+        }))
+      },
+      { type: 'separator' },
+      { id: 'remove', label: uiText(item.type === 'page' ? 'auto.e963907dac5c' : 'surfing.folder.delete'), icon: <TrashIcon />, danger: true, onSelect: () => void remove(item) }
+    ]
+    void api.ui.openMenu(items, { x: e.clientX, y: e.clientY })
+  }
+
+  /** Where a drop on `target` lands, or null when the dragged row cannot go there. */
+  const zoneFor = (e: React.DragEvent, target: SavedItem): DropZone | null => {
+    const moving = dragging.current
+    if (!moving || itemKey(moving) === itemKey(target)) return null
+    if (moving.type === 'folder') {
+      const family = folderFamily(folders, moving.folder.id)
+      const inside = target.type === 'folder' ? family.has(target.folder.id) : Boolean(target.page.folderId && family.has(target.page.folderId))
+      if (inside) return null
+    }
+    const rect = e.currentTarget.getBoundingClientRect()
+    const y = rect.height ? (e.clientY - rect.top) / rect.height : 0.5
+    if (target.type === 'page') return y < 0.5 ? 'before' : 'after'
+    if (y < 0.25) return 'before'
+    return y > 0.75 && !expandedFolders.has(target.folder.id) ? 'after' : 'into'
+  }
+
+  const commitDrop = (target: SavedItem, zone: DropZone): void => {
+    const moving = dragging.current
+    if (!moving) return
+    if (zone === 'into' && target.type === 'folder') { move(moving, target.folder.id, Number.MAX_SAFE_INTEGER); return }
+    const parentId = itemParent(target)
+    if (moving.type !== target.type) { move(moving, parentId, moving.type === 'page' ? 0 : Number.MAX_SAFE_INTEGER); return }
+    const siblings = moving.type === 'page'
+      ? pages.filter((p) => p.folderId === parentId && p.url !== moving.page.url).map((p) => `p:${p.url}`)
+      : folders.filter((f) => f.parentId === parentId && f.id !== moving.folder.id).map((f) => `f:${f.id}`)
+    move(moving, parentId, siblings.indexOf(itemKey(target)) + (zone === 'after' ? 1 : 0))
+  }
+
+  const dragProps = (item: SavedItem) => {
+    const key = itemKey(item)
+    return {
+      draggable: editing !== key,
+      onDragStart: (e: React.DragEvent) => {
+        dragging.current = item
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('text/plain', item.type === 'page' ? item.page.url : item.folder.name)
+      },
+      onDragEnd: () => { dragging.current = null; setDrop(null) },
+      onDragOver: (e: React.DragEvent) => {
+        const zone = zoneFor(e, item)
+        if (!zone) return
+        e.preventDefault()
+        e.stopPropagation()
+        e.dataTransfer.dropEffect = 'move'
+        setDrop((prev) => prev?.key === key && prev.zone === zone ? prev : { key, zone })
+      },
+      onDrop: (e: React.DragEvent) => {
+        const zone = zoneFor(e, item)
+        if (!zone) return
+        e.preventDefault()
+        e.stopPropagation()
+        setDrop(null)
+        commitDrop(item, zone)
+        dragging.current = null
+      }
+    }
+  }
+
+  const dropClass = (key: string): string => drop?.key === key ? ` is-drop-${drop.zone}` : ''
+
+  const renderLevel = (parentId: string | undefined, depth: number): ReactNode[] => [
+    ...folders.filter((f) => f.parentId === parentId).map((folder) => {
+      const item: SavedItem = { type: 'folder', folder }
+      const key = itemKey(item)
+      const open = expandedFolders.has(folder.id)
+      const style = { '--web-depth': depth } as React.CSSProperties
+      return (
+        <React.Fragment key={key}>
+          <div className={`web-list-row web-folder-row${dropClass(key)}`} {...dragProps(item)} onContextMenu={(e) => openMenu(item, e)}>
+            {editing === key ? (
+              <div className="web-list-open web-saved-open" style={style}>
+                <ChevronRightIcon className={`web-folder-chevron${open ? ' is-open' : ''}`} />
+                <FolderIcon className="web-folder-icon" />
+                <RenameInput value={folder.name} label={uiText('surfing.folder.nameLabel')} onDone={(value) => rename(item, value)} />
+              </div>
+            ) : (
+              <button className="web-list-open web-saved-open" style={style} aria-expanded={open} onClick={() => setOpen(folder.id, !open)}>
+                <ChevronRightIcon className={`web-folder-chevron${open ? ' is-open' : ''}`} />
+                <FolderIcon className="web-folder-icon" />
+                <span className="web-list-title">{folder.name}</span>
+                <span className="web-folder-count">{counts.get(folder.id) ?? 0}</span>
+              </button>
+            )}
+            <button className="web-list-action" title={uiText('surfing.folder.newSub')} aria-label={uiText('surfing.folder.newSub')} onClick={() => onNewFolder(folder.id)}>
+              <FolderPlusIcon />
+            </button>
+            <button className="web-list-action" title={uiText('surfing.saved.rename')} aria-label={uiText('surfing.saved.rename')} onClick={() => setEditing(key)}>
+              <PencilIcon />
+            </button>
+            <button className="web-list-remove" title={uiText('surfing.folder.delete')} aria-label={uiText('surfing.folder.delete')} onClick={() => void remove(item)}>
+              ×
+            </button>
+          </div>
+          {open && renderLevel(folder.id, depth + 1)}
+        </React.Fragment>
+      )
+    }),
+    ...pages.filter((p) => p.folderId === parentId).map((page) => {
+      const item: SavedItem = { type: 'page', page }
+      const key = itemKey(item)
+      const style = { '--web-depth': depth } as React.CSSProperties
+      const open = (e: React.MouseEvent): void => onOpen(page, e)
+      return (
+        <div key={key} className={`web-list-row web-saved-row${dropClass(key)}`} {...dragProps(item)} onContextMenu={(e) => openMenu(item, e)}>
+          {editing === key ? (
+            <div className="web-list-open web-saved-open" style={style}>
+              <Favicon url={page.url} />
+              <RenameInput value={page.title || page.url} label={uiText('surfing.saved.nameLabel')} onDone={(value) => rename(item, value)} />
+            </div>
+          ) : (
+            <button className="web-list-open web-saved-open" style={style} onClick={open} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); open(e) } }}>
+              <Favicon url={page.url} />
+              <span className="web-saved-text">
+                <span className="web-list-title">{page.title || page.url}</span>
+                <span className="web-list-url">{hostOf(page.url)}</span>
+              </span>
+            </button>
+          )}
+          <button className="web-list-action" title={uiText('surfing.saved.rename')} aria-label={uiText('surfing.saved.rename')} onClick={() => setEditing(key)}>
+            <PencilIcon />
+          </button>
+          <button className="web-list-remove" title={uiText('auto.e963907dac5c')} aria-label={uiText('auto.e963907dac5c')} onClick={() => void remove(item)}>
+            ×
+          </button>
+        </div>
+      )
+    })
+  ]
+
+  if (!pages.length && !folders.length) return <div className="web-empty">{emptyText}</div>
+  return (
+    <div
+      className={`web-saved-tree${drop?.key === '' ? ' is-drop-root' : ''}`}
+      onDragOver={(e) => {
+        if (!dragging.current) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        if (drop?.key !== '') setDrop({ key: '', zone: 'into' })
+      }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null) }}
+      onDrop={(e) => {
+        const moving = dragging.current
+        setDrop(null)
+        if (!moving) return
+        e.preventDefault()
+        move(moving, undefined, Number.MAX_SAFE_INTEGER)
+        dragging.current = null
+      }}
+    >
+      {renderLevel(undefined, 0)}
+    </div>
+  )
+}
 
 /**
  * `surfing.panel` (left_sidebar) — a browser-style sidebar: a profile dropdown that
@@ -281,6 +607,7 @@ const SavedRow: FC<{
 export const Panel: FC = () => {
   const { snap } = useWeb()
   const [listKind, setListKind] = React.useState<ListKind>('favorites')
+  const [editing, setEditing] = React.useState<string | null>(null)
   const activeWeb = useActiveWebContext()
   const { dateFormat, timeFormat } = useHostDateFormat()
   const activeId = snap.activeProfileId
@@ -345,6 +672,46 @@ export const Panel: FC = () => {
     openPage({ url: entry.url, title: entry.title, ts: entry.ts }, e)
   }
 
+  /** Create a folder (inside `parentId` when given) and open its name for typing. */
+  const newFolder = async (kind: SavedKind, parentId?: string): Promise<void> => {
+    const store = getStore()
+    if (!store) return
+    if (parentId) expandedFolders.add(parentId)
+    const id = await store.createSavedFolder(activeId, kind, uiText('surfing.folder.new'), parentId)
+    setEditing(`f:${id}`)
+  }
+
+  const newFolderButton = (kind: SavedKind): ReactNode => (
+    <button className="web-link-btn" onClick={() => void newFolder(kind)}>
+      {uiText('surfing.folder.new')}
+    </button>
+  )
+
+  const deleteGroup = async (key: TimelineGroupKey, items: SavedPage[]): Promise<void> => {
+    const ids = items.flatMap((entry) => entry.id ? [entry.id] : [])
+    if (!ids.length) return
+    const choice = await api.ui.confirm({
+      title: uiText('surfing.history.deleteGroupTitle', { p0: timelineGroupLabel(key) }),
+      message: uiText(ids.length === 1 ? 'surfing.history.deleteGroupMessageOne' : 'surfing.history.deleteGroupMessage', { p0: String(ids.length) }),
+      actions: [
+        { label: uiText('auto.77dfd2135f4d'), value: 'cancel', variant: 'ghost' },
+        { label: uiText('auto.f6fdbe48dc54'), value: 'delete', variant: 'danger' }
+      ]
+    })
+    if (choice === 'delete') await getStore()?.deleteHistoryEntries(activeId, ids)
+  }
+
+  const historyMenu = (page: SavedPage, e: React.MouseEvent): void => {
+    e.preventDefault()
+    void api.ui.openMenu([
+      { id: 'open', label: uiText('surfing.saved.openNewTab'), onSelect: () => { getStore()?.openUrl(page.url, page.title) } },
+      ...(page.id ? [
+        { type: 'separator' as const },
+        { id: 'delete', label: uiText('surfing.history.deleteEntry'), icon: <TrashIcon />, danger: true, onSelect: () => void getStore()?.deleteHistoryEntries(activeId, [page.id!]) }
+      ] : [])
+    ], { x: e.clientX, y: e.clientY })
+  }
+
   const clearHistory = async (): Promise<void> => {
     const choice = await api.ui.confirm({
       title: uiText('surfing.history.clearTitle'),
@@ -375,41 +742,42 @@ export const Panel: FC = () => {
       <ListTabs active={listKind} fetching={snap.agentActivity.some((entry) => entry.state === 'running')} onSelect={setListKind} />
 
       {listKind === 'favorites' && (
-        <ListPane>
-          {snap.favorites.length === 0 ? (
-            <div className="web-empty">{uiText('auto.8410cec01806')}</div>
-          ) : (
-            snap.favorites.map((p) => (
-              <SavedRow
-                key={p.url}
-                page={p}
-                onOpen={(e) => openPage(p, e)}
-                onRemove={() => void getStore()?.removeFavorite(activeId, p.url)}
-              />
-            ))
-          )}
+        <ListPane action={newFolderButton('favorite')}>
+          <SavedTree
+            kind="favorite"
+            profileId={activeId}
+            pages={snap.favorites}
+            folders={snap.favoriteFolders}
+            emptyText={uiText('auto.8410cec01806')}
+            editing={editing}
+            setEditing={setEditing}
+            onOpen={openPage}
+            onNewFolder={(parentId) => void newFolder('favorite', parentId)}
+          />
         </ListPane>
       )}
 
       {listKind === 'reading' && (
         <ListPane
           action={
-            <button className="web-link-btn" disabled={!activeWeb?.url} onClick={addCurrentToReading}>
-              {uiText('auto.f29504f253d2')}</button>
+            <>
+              {newFolderButton('reading')}
+              <button className="web-link-btn" disabled={!activeWeb?.url} onClick={addCurrentToReading}>
+                {uiText('auto.f29504f253d2')}</button>
+            </>
           }
         >
-          {snap.readingList.length === 0 ? (
-            <div className="web-empty">{uiText('auto.9fc82698d883')}</div>
-          ) : (
-            snap.readingList.map((p) => (
-              <SavedRow
-                key={p.url}
-                page={p}
-                onOpen={(e) => openPage(p, e)}
-                onRemove={() => void getStore()?.removeFromReadingList(activeId, p.url)}
-              />
-            ))
-          )}
+          <SavedTree
+            kind="reading"
+            profileId={activeId}
+            pages={snap.readingList}
+            folders={snap.readingFolders}
+            emptyText={uiText('auto.9fc82698d883')}
+            editing={editing}
+            setEditing={setEditing}
+            onOpen={openPage}
+            onNewFolder={(parentId) => void newFolder('reading', parentId)}
+          />
         </ListPane>
       )}
 
@@ -430,13 +798,25 @@ export const Panel: FC = () => {
           ) : (
             groupHistory(snap.history).map((group) => (
               <div className="web-group" key={group.key}>
-                <div className="web-group-label">{timelineGroupLabel(group.key)}</div>
+                <div className="web-group-label">
+                  <span>{timelineGroupLabel(group.key)}</span>
+                  <button
+                    className="web-group-delete"
+                    title={uiText('surfing.history.deleteGroup')}
+                    aria-label={uiText('surfing.history.deleteGroup')}
+                    onClick={() => void deleteGroup(group.key, group.items)}
+                  >
+                    <TrashIcon />
+                  </button>
+                </div>
                 {group.items.map((p, i) => (
-                  <SavedRow
-                    key={`${p.url}-${i}`}
+                  <HistoryRow
+                    key={p.id ?? `${p.url}-${i}`}
                     page={p}
                     timestamp={formatHistoryTimestamp(p.ts, dateFormat, timeFormat)}
                     onOpen={(e) => openPage(p, e)}
+                    onDelete={p.id ? () => void getStore()?.deleteHistoryEntries(activeId, [p.id!]) : undefined}
+                    onMenu={(e) => historyMenu(p, e)}
                   />
                 ))}
               </div>

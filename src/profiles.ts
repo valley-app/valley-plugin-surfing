@@ -30,11 +30,22 @@ export interface HistoryEntry {
   url: string
   title: string
   ts: number
+  /** The stored visit's record ID (Timeline entries only). */
+  id?: string
 }
 
 /** A saved page entry — used for history (timeline), favorites and the reading
- *  list. All three are per-profile lists of the same `{url,title,ts}` shape. */
-export type SavedPage = HistoryEntry
+ *  list. Favorites and reading-list pages may sit in a folder. */
+export interface SavedPage extends HistoryEntry {
+  folderId?: string
+}
+
+/** A favorites or reading-list folder; `parentId` nests it under another folder. */
+export interface SavedFolder {
+  id: string
+  name: string
+  parentId?: string
+}
 
 export type SearchEngineId = 'google' | 'bing' | 'duckduckgo' | 'baidu' | 'yahoo'
 
@@ -181,8 +192,30 @@ export function normalizeSavedPage(r: Record<string, unknown>): SavedPage | null
   return {
     url,
     title: typeof r.title === 'string' ? r.title : '',
-    ts: typeof r.ts === 'number' ? r.ts : 0
+    ts: typeof r.ts === 'number' ? r.ts : 0,
+    ...(typeof r.id === 'string' && r.id ? { id: r.id } : {}),
+    ...(typeof r.folderId === 'string' && r.folderId ? { folderId: r.folderId } : {})
   }
+}
+
+export function normalizeSavedFolder(r: Record<string, unknown>): SavedFolder | null {
+  const id = typeof r.id === 'string' ? r.id : ''
+  const name = typeof r.name === 'string' ? r.name.trim() : ''
+  if (!id || !name) return null
+  return { id, name, ...(typeof r.parentId === 'string' && r.parentId ? { parentId: r.parentId } : {}) }
+}
+
+/** The folder IDs of `id` and everything nested below it. */
+export function folderFamily(folders: SavedFolder[], id: string): Set<string> {
+  const family = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const folder of folders) {
+      if (folder.parentId && family.has(folder.parentId) && !family.has(folder.id)) { family.add(folder.id); grew = true }
+    }
+  }
+  return family
 }
 
 /** Format a Timeline entry's timestamp using the host's General-settings

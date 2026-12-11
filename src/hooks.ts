@@ -10,6 +10,8 @@ const EMPTY: WebSnapshot = {
   settings: DEFAULT_SETTINGS,
   favorites: [],
   readingList: [],
+  favoriteFolders: [],
+  readingFolders: [],
   history: [],
   agentActivity: []
 }

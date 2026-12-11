@@ -1,4 +1,4 @@
-import type { ProfilesSnapshot, PagesSnapshot } from './backend/data'
+import type { ProfilesSnapshot, PagesSnapshot, SavedSnapshot } from './backend/data'
 import { uiText } from './localization'
 import { watchBrowserCosmetics } from './browserCosmetics'
 import { browserAutomation } from './browserAutomation'
@@ -29,7 +29,9 @@ import {
   reconcileProfiles,
   searchUrl,
   switcherProfiles,
+  folderFamily,
   type HistoryEntry,
+  type SavedFolder,
   type SavedPage,
   type SearchEngineId,
   type WebProfile,
@@ -95,6 +97,8 @@ export interface WebSnapshot {
   // the snapshot mirrors only the active profile and refreshes on switch.
   favorites: SavedPage[]
   readingList: SavedPage[]
+  favoriteFolders: SavedFolder[]
+  readingFolders: SavedFolder[]
   history: SavedPage[]
   agentActivity: WebAgentActivity[]
   profileError?: string
@@ -193,6 +197,8 @@ export class WebStore {
     settings: DEFAULT_SETTINGS,
     favorites: [],
     readingList: [],
+    favoriteFolders: [],
+    readingFolders: [],
     history: [],
     agentActivity: []
   }
@@ -209,6 +215,9 @@ export class WebStore {
   private favCache = new Map<string, SavedPage[]>()
   private readingCache = new Map<string, SavedPage[]>()
   private histCache = new Map<string, SavedPage[]>()
+  private favFolders = new Map<string, SavedFolder[]>()
+  private readingFolders = new Map<string, SavedFolder[]>()
+  private savedWrites: Promise<void> = Promise.resolve()
   private listLoads = new Map<string, Promise<void>>()
   private historyWriteQueue: Promise<void> = Promise.resolve()
   private lastHistoryTs = new Map<string, number>()
@@ -437,9 +446,7 @@ export class WebStore {
       profileError: undefined,
       activeProfileId,
       tabs,
-      favorites: this.favCache.get(activeProfileId) ?? [],
-      readingList: this.readingCache.get(activeProfileId) ?? [],
-      history: this.histCache.get(activeProfileId) ?? []
+      ...this.listSnapshot(activeProfileId)
     })
     await this.persistProfiles()
     if (this.disposed) return
@@ -635,6 +642,8 @@ export class WebStore {
     // Drop the deleted profile's per-profile lists (history/favorites/reading).
     this.favCache.delete(id)
     this.readingCache.delete(id)
+    this.favFolders.delete(id)
+    this.readingFolders.delete(id)
     this.histCache.delete(id)
     this.listLoads.delete(id)
     await clearedBrowserData
@@ -695,18 +704,25 @@ export class WebStore {
       this.readSavedPages(profileId, 'reading'),
       this.readVisits(profileId)
     ])
-    this.favCache.set(profileId, fav)
-    this.readingCache.set(profileId, reading)
+    this.favCache.set(profileId, fav.pages)
+    this.favFolders.set(profileId, fav.folders)
+    this.readingCache.set(profileId, reading.pages)
+    this.readingFolders.set(profileId, reading.folders)
     this.histCache.set(profileId, hist)
     if (hist[0]?.ts != null) this.lastHistoryTs.set(profileId, hist[0].ts)
   }
 
   /** Read one saved-page kind in its persisted order. */
-  private async readSavedPages(profileId: string, kind: 'favorite' | 'reading'): Promise<SavedPage[]> {
-    if (this.isPrivate(profileId)) return (kind === 'favorite' ? this.favCache : this.readingCache).get(profileId) ?? []
-    const snapshot = await this.api.backend.call<PagesSnapshot>('data.saved.list', { profileId, kind })
+  private async readSavedPages(profileId: string, kind: 'favorite' | 'reading'): Promise<{ pages: SavedPage[]; folders: SavedFolder[] }> {
+    const [pages, folders] = this.savedCaches(kind)
+    if (this.isPrivate(profileId)) return { pages: pages.get(profileId) ?? [], folders: folders.get(profileId) ?? [] }
+    const snapshot = await this.api.backend.call<SavedSnapshot>('data.saved.list', { profileId, kind })
     this.listRevisions.set(`saved:${profileId}:${kind}`, snapshot.revision)
-    return snapshot.pages
+    return { pages: snapshot.pages, folders: snapshot.folders }
+  }
+
+  private savedCaches(kind: 'favorite' | 'reading'): [Map<string, SavedPage[]>, Map<string, SavedFolder[]>] {
+    return kind === 'favorite' ? [this.favCache, this.favFolders] : [this.readingCache, this.readingFolders]
   }
 
   private async readVisits(profileId: string): Promise<SavedPage[]> {
@@ -716,13 +732,32 @@ export class WebStore {
     return snapshot.pages
   }
 
-  private async persistSavedPages(profileId: string, kind: 'favorite' | 'reading', pages: SavedPage[]): Promise<void> {
+  private async persistSavedPages(profileId: string, kind: 'favorite' | 'reading', pages: SavedPage[], folders: SavedFolder[]): Promise<void> {
     if (this.isPrivate(profileId)) return
     await beforeEffect(this.profileWrites)
     const expectedRevision = this.listRevisions.get(`saved:${profileId}:${kind}`)
     if (expectedRevision === undefined) throw profileRefusal('REVISION_CONFLICT', 'Reload saved pages before saving')
-    const result = await this.api.backend.call<PagesSnapshot>('data.saved.set', { profileId, kind, pages, expectedRevision })
+    const result = await this.api.backend.call<SavedSnapshot>('data.saved.set', { profileId, kind, pages, folders, expectedRevision })
     for (const key of this.listRevisions.keys()) if (key.startsWith('saved:')) this.listRevisions.set(key, result.revision)
+  }
+
+  /** Apply one change to a profile's favorites or reading list (pages and folders
+   *  together), one change at a time so each write sees the previous revision.
+   *  `change` returns null to leave the list as it is. */
+  private updateSaved(profileId: string, kind: 'favorite' | 'reading', change: (pages: SavedPage[], folders: SavedFolder[]) => { pages: SavedPage[]; folders: SavedFolder[] } | null): Promise<void> {
+    const run = async (): Promise<void> => {
+      await beforeEffect(this.loadProfileLists(profileId))
+      const [pageCache, folderCache] = this.savedCaches(kind)
+      const next = change(pageCache.get(profileId) ?? [], folderCache.get(profileId) ?? [])
+      if (!next) return
+      await this.persistSavedPages(profileId, kind, next.pages, next.folders)
+      pageCache.set(profileId, next.pages)
+      folderCache.set(profileId, next.folders)
+      this.syncActiveLists(profileId)
+    }
+    const result = this.savedWrites.then(run)
+    this.savedWrites = result.catch(() => {})
+    return result
   }
 
   /** Ensure a profile's lists are loaded before a mutation (public — the page
@@ -747,22 +782,24 @@ export class WebStore {
     const id = this.snap.activeProfileId
     await this.loadProfileLists(id)
     if (this.snap.activeProfileId !== id) return // switched again mid-load
-    this.setSnap({
-      favorites: this.favCache.get(id) ?? [],
-      readingList: this.readingCache.get(id) ?? [],
-      history: this.histCache.get(id) ?? []
-    })
+    this.setSnap(this.listSnapshot(id))
+  }
+
+  private listSnapshot(profileId: string): Pick<WebSnapshot, 'favorites' | 'readingList' | 'favoriteFolders' | 'readingFolders' | 'history'> {
+    return {
+      favorites: [...(this.favCache.get(profileId) ?? [])],
+      readingList: [...(this.readingCache.get(profileId) ?? [])],
+      favoriteFolders: [...(this.favFolders.get(profileId) ?? [])],
+      readingFolders: [...(this.readingFolders.get(profileId) ?? [])],
+      history: [...(this.histCache.get(profileId) ?? [])]
+    }
   }
 
   /** Push the active profile's favorites/readingList/history arrays into the
    *  snapshot from the caches (new references → the Panel re-renders). */
   private syncActiveLists(profileId: string): void {
     if (profileId !== this.snap.activeProfileId) return
-    this.setSnap({
-      favorites: [...(this.favCache.get(profileId) ?? [])],
-      readingList: [...(this.readingCache.get(profileId) ?? [])],
-      history: [...(this.histCache.get(profileId) ?? [])]
-    })
+    this.setSnap(this.listSnapshot(profileId))
   }
 
   isFavorite(profileId: string, url: string): boolean {
@@ -774,42 +811,103 @@ export class WebStore {
    *  it never reaches disk, so nothing survives once the session ends. */
   async toggleFavorite(profileId: string, page: SavedPage): Promise<boolean> {
     if (!page.url) return false
-    await beforeEffect(this.loadProfileLists(profileId))
-    const cur = this.favCache.get(profileId) ?? []
-    const exists = cur.some((p) => p.url === page.url)
-    const next = exists ? cur.filter((p) => p.url !== page.url) : [page, ...cur]
-    await this.persistSavedPages(profileId, 'favorite', next)
-    this.favCache.set(profileId, next)
-    this.syncActiveLists(profileId)
-    return !exists
+    let added = false
+    await this.updateSaved(profileId, 'favorite', (pages, folders) => {
+      added = !pages.some((p) => p.url === page.url)
+      return { pages: added ? [{ url: page.url, title: page.title, ts: page.ts }, ...pages] : pages.filter((p) => p.url !== page.url), folders }
+    })
+    return added
   }
 
-  async removeFavorite(profileId: string, url: string): Promise<void> {
-    await beforeEffect(this.loadProfileLists(profileId))
-    const next = (this.favCache.get(profileId) ?? []).filter((p) => p.url !== url)
-    await this.persistSavedPages(profileId, 'favorite', next)
-    this.favCache.set(profileId, next)
-    this.syncActiveLists(profileId)
+  removeFavorite(profileId: string, url: string): Promise<void> {
+    return this.removeSaved(profileId, 'favorite', url)
   }
 
-  /** Add a page to a profile's reading list (dedup by url, newest-first). Private
-   *  profiles keep the addition for the current session only (never persisted). */
+  /** Add a page to a profile's reading list (dedup by url, newest-first; a page
+   *  already in a folder stays there). Private profiles keep the addition for the
+   *  current session only (never persisted). */
   async addToReadingList(profileId: string, page: SavedPage): Promise<void> {
     if (!page.url) return
-    await beforeEffect(this.loadProfileLists(profileId))
-    const cur = this.readingCache.get(profileId) ?? []
-    const next = [page, ...cur.filter((p) => p.url !== page.url)]
-    await this.persistSavedPages(profileId, 'reading', next)
-    this.readingCache.set(profileId, next)
-    this.syncActiveLists(profileId)
+    await this.updateSaved(profileId, 'reading', (pages, folders) => {
+      const folderId = pages.find((p) => p.url === page.url)?.folderId
+      return { pages: [{ url: page.url, title: page.title, ts: page.ts, ...(folderId ? { folderId } : {}) }, ...pages.filter((p) => p.url !== page.url)], folders }
+    })
   }
 
-  async removeFromReadingList(profileId: string, url: string): Promise<void> {
-    await beforeEffect(this.loadProfileLists(profileId))
-    const next = (this.readingCache.get(profileId) ?? []).filter((p) => p.url !== url)
-    await this.persistSavedPages(profileId, 'reading', next)
-    this.readingCache.set(profileId, next)
-    this.syncActiveLists(profileId)
+  removeFromReadingList(profileId: string, url: string): Promise<void> {
+    return this.removeSaved(profileId, 'reading', url)
+  }
+
+  removeSaved(profileId: string, kind: 'favorite' | 'reading', url: string): Promise<void> {
+    return this.updateSaved(profileId, kind, (pages, folders) => pages.some((p) => p.url === url) ? { pages: pages.filter((p) => p.url !== url), folders } : null)
+  }
+
+  /** Give a saved page its own name (an empty name falls back to the address). */
+  renameSaved(profileId: string, kind: 'favorite' | 'reading', url: string, title: string): Promise<void> {
+    const name = title.trim()
+    return this.updateSaved(profileId, kind, (pages, folders) => pages.some((p) => p.url === url && p.title !== name)
+      ? { pages: pages.map((p) => p.url === url ? { ...p, title: name } : p), folders }
+      : null)
+  }
+
+  /** Create a folder (nested under `parentId` when given) and return its ID. */
+  async createSavedFolder(profileId: string, kind: 'favorite' | 'reading', name: string, parentId?: string): Promise<string> {
+    const id = `folder-${crypto.randomUUID()}`
+    const label = name.trim() || uiText('surfing.folder.untitled')
+    await this.updateSaved(profileId, kind, (pages, folders) => {
+      if (parentId && !folders.some((f) => f.id === parentId)) throw profileRefusal('TARGET_NOT_FOUND', 'Folder is unavailable')
+      return { pages, folders: [...folders, { id, name: label, ...(parentId ? { parentId } : {}) }] }
+    })
+    return id
+  }
+
+  renameSavedFolder(profileId: string, kind: 'favorite' | 'reading', id: string, name: string): Promise<void> {
+    const label = name.trim()
+    return this.updateSaved(profileId, kind, (pages, folders) => label && folders.some((f) => f.id === id && f.name !== label)
+      ? { pages, folders: folders.map((f) => f.id === id ? { ...f, name: label } : f) }
+      : null)
+  }
+
+  /** Remove a folder with its subfolders and every page inside them. */
+  deleteSavedFolder(profileId: string, kind: 'favorite' | 'reading', id: string): Promise<void> {
+    return this.updateSaved(profileId, kind, (pages, folders) => {
+      if (!folders.some((f) => f.id === id)) return null
+      const family = folderFamily(folders, id)
+      return { pages: pages.filter((p) => !p.folderId || !family.has(p.folderId)), folders: folders.filter((f) => !family.has(f.id)) }
+    })
+  }
+
+  /**
+   * Move a page or folder into `parentId` (the list root when undefined) at
+   * `index` among the siblings of its own type there (folders list before pages
+   * inside every folder). A folder never moves into itself or its own subfolders.
+   */
+  moveSaved(profileId: string, kind: 'favorite' | 'reading', item: { type: 'page'; url: string } | { type: 'folder'; id: string }, parentId: string | undefined, index: number): Promise<void> {
+    const place = <T,>(list: T[], moving: T, inParent: (value: T) => boolean): T[] => {
+      const rest = list.filter((value) => value !== moving)
+      const siblings = rest.filter(inParent)
+      const anchor = siblings[Math.max(0, index)]
+      const at = anchor ? rest.indexOf(anchor) : siblings.length ? rest.indexOf(siblings[siblings.length - 1]) + 1 : rest.length
+      rest.splice(at, 0, moving)
+      return rest
+    }
+    return this.updateSaved(profileId, kind, (pages, folders) => {
+      if (parentId && !folders.some((f) => f.id === parentId)) return null
+      if (item.type === 'page') {
+        const current = pages.find((p) => p.url === item.url)
+        if (!current) return null
+        const { folderId: _old, ...rest } = current
+        const moved: SavedPage = { ...rest, ...(parentId ? { folderId: parentId } : {}) }
+        const next = place(pages.map((p) => p === current ? moved : p), moved, (p) => p.folderId === parentId)
+        return JSON.stringify(next) === JSON.stringify(pages) ? null : { pages: next, folders }
+      }
+      const current = folders.find((f) => f.id === item.id)
+      if (!current || (parentId && folderFamily(folders, item.id).has(parentId))) return null
+      const { parentId: _old, ...rest } = current
+      const moved: SavedFolder = { ...rest, ...(parentId ? { parentId } : {}) }
+      const next = place(folders.map((f) => f === current ? moved : f), moved, (f) => f.parentId === parentId)
+      return JSON.stringify(next) === JSON.stringify(folders) ? null : { pages, folders: next }
+    })
   }
 
   // ── Assistant activity (session-only, never persisted) ────────────────────
@@ -899,7 +997,7 @@ export class WebStore {
       .then(async () => { await this.profileWrites; await this.api.backend.call('data.history.append', { profileId, page: { url, title, ts }, id: row.id }); this.listRevisions.delete(`history:${profileId}`) })
       .catch(() => {})
     if (this.histCache.has(profileId)) {
-      this.histCache.set(profileId, [{ url, title, ts }, ...(this.histCache.get(profileId) ?? [])])
+      this.histCache.set(profileId, [{ url, title, ts, id: row.id }, ...(this.histCache.get(profileId) ?? [])])
       this.syncActiveLists(profileId)
     }
   }
@@ -920,6 +1018,22 @@ export class WebStore {
     this.lastHistoryUrl.delete(profileId)
     this.lastHistoryTs.delete(profileId)
     this.histCache.set(profileId, [])
+    this.syncActiveLists(profileId)
+  }
+
+  /** Delete single Timeline entries (or a whole Timeline group) by their record IDs. */
+  async deleteHistoryEntries(profileId: string, ids: string[]): Promise<void> {
+    const wanted = new Set(ids.filter(Boolean))
+    if (!wanted.size) return
+    await this.historyWriteQueue
+    if (!this.isPrivate(profileId)) {
+      await beforeEffect(this.profileWrites)
+      await this.api.backend.call('data.history.delete', { profileId, ids: [...wanted] })
+      this.listRevisions.delete(`history:${profileId}`)
+    }
+    this.lastHistoryUrl.delete(profileId)
+    const cached = this.histCache.get(profileId)
+    if (cached) this.histCache.set(profileId, cached.filter((entry) => !entry.id || !wanted.has(entry.id)))
     this.syncActiveLists(profileId)
   }
 

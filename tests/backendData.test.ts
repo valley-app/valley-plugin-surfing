@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PluginBackendApi, PluginBackendOperationContext } from '@valley/plugin-sdk'
-import { createDataOwner, registerDataOwner, type ProfilesSnapshot, type PagesSnapshot } from '../src/backend/data'
+import { createDataOwner, registerDataOwner, type ProfilesSnapshot, type PagesSnapshot, type SavedSnapshot } from '../src/backend/data'
 import { createMockValleyApi } from './mock'
 import { assertCommandOutput } from './commandContracts'
 
@@ -33,7 +33,7 @@ describe('owned background browser data', () => {
     await expect(api.backend.call('data.saved.list', { profileId: id, kind: 'favorite' })).resolves.toMatchObject({ pages: [page] })
     await call('history.append', { profileId: id, page, id: 'visit-1' })
     const history = await call<PagesSnapshot>('history.list', { profileId: id })
-    expect(history.pages).toEqual([page])
+    expect(history.pages).toEqual([{ ...page, id: 'visit-1' }])
     await call('history.clear', { profileId: id, expectedRevision: history.revision })
     const deleted = await call('profiles.delete', { id, expected: patched.revisions })
     expect(deleted.browserCleanupDeferred).toEqual([id])
@@ -56,7 +56,7 @@ describe('owned background browser data', () => {
     const history = await call<PagesSnapshot>('history.list', { profileId: 'default' })
     await call('history.append', { profileId: 'default', page, id: 'visit-1' })
     await expect(call('history.clear', { profileId: 'default', expectedRevision: history.revision })).rejects.toMatchObject({ code: 'REVISION_CONFLICT' })
-    expect((await call<PagesSnapshot>('history.list', { profileId: 'default' })).pages).toEqual([page])
+    expect((await call<PagesSnapshot>('history.list', { profileId: 'default' })).pages).toEqual([{ ...page, id: 'visit-1' }])
   })
 
   it('preserves private profile identity and never persists its browsing data', async () => {
@@ -86,7 +86,7 @@ describe('owned background browser data', () => {
     await expect(call('history.append', { profileId: 'default', page: { ...page, title: 'Duplicate' }, id: 'visit-1' })).rejects.toMatchObject(refused('INVALID_INPUT'))
     expect(transaction).not.toHaveBeenCalled()
     expect(emit).not.toHaveBeenCalled()
-    expect((await call<PagesSnapshot>('history.list', { profileId: 'default' })).pages).toEqual([page])
+    expect((await call<PagesSnapshot>('history.list', { profileId: 'default' })).pages).toEqual([{ ...page, id: 'visit-1' }])
   })
 
   it('deletes profiles and clears history without the empty record writes the store rejects', async () => {
@@ -139,6 +139,45 @@ describe('owned background browser data', () => {
     await other['profiles.delete']({ id: moss, expected: created.revisions })
     await expect(session['history.append']({ profileId: moss, page: { ...page, ts: 3 }, id: 'visit-4' })).rejects.toMatchObject({ code: 'TARGET_NOT_FOUND' })
     expect((await api.data.dataset('visits').query({})).rows.map(row => row.id)).toEqual(['visit-1', 'visit-2'])
+  })
+
+  it('stores nested folders with their pages per list and refuses folders that do not form a tree', async () => {
+    const { call, api } = fixture()
+    const listed = await call<SavedSnapshot>('saved.list', { profileId: 'default', kind: 'favorite' })
+    expect(listed).toMatchObject({ pages: [], folders: [] })
+    const folders = [{ id: 'work', name: 'Work' }, { id: 'docs', name: 'Docs', parentId: 'work' }, { id: 'deep', name: 'Deep', parentId: 'docs' }]
+    const pages = [{ url: 'https://a.example', title: 'A', ts: 1, folderId: 'deep' }, { url: 'https://b.example', title: 'B', ts: 2 }]
+    const saved = await call<SavedSnapshot>('saved.set', { profileId: 'default', kind: 'favorite', pages, folders, expectedRevision: listed.revision })
+    expect(await call<SavedSnapshot>('saved.list', { profileId: 'default', kind: 'favorite' })).toEqual({ pages, folders, revision: saved.revision })
+    expect(await call<SavedSnapshot>('saved.list', { profileId: 'default', kind: 'reading' })).toMatchObject({ pages: [], folders: [] })
+    const broken = [
+      { folders: [{ id: 'x', name: 'X', parentId: 'y' }, { id: 'y', name: 'Y', parentId: 'x' }], pages: [] },
+      { folders: [{ id: 'x', name: 'X', parentId: 'missing' }], pages: [] },
+      { folders: [{ id: 'x', name: 'X' }, { id: 'x', name: 'Again' }], pages: [] },
+      { folders: [], pages: [{ url: 'https://a.example', title: 'A', ts: 1, folderId: 'missing' }] }
+    ]
+    for (const input of broken) await expect(call('saved.set', { profileId: 'default', kind: 'favorite', ...input, expectedRevision: saved.revision })).rejects.toMatchObject({ code: 'INVALID_INPUT', outcome: 'not-applied' })
+    const kept = await call<SavedSnapshot>('saved.set', { profileId: 'default', kind: 'favorite', pages: [pages[1]], expectedRevision: saved.revision })
+    expect(kept.folders).toEqual(folders)
+    expect((await call<SavedSnapshot>('saved.list', { profileId: 'default', kind: 'favorite' })).folders).toEqual(folders)
+    const initial = await call('profiles.list', {}), created = await call('profiles.create', { name: 'Fixture', expected: initial.revisions })
+    const id = created.profiles.find(value => value.name === 'Fixture')!.id
+    const empty = await call<SavedSnapshot>('saved.list', { profileId: id, kind: 'reading' })
+    await call('saved.set', { profileId: id, kind: 'reading', pages: [], folders: [{ id: 'later', name: 'Later' }], expectedRevision: empty.revision })
+    await call('profiles.delete', { id, expected: (await call('profiles.list', {})).revisions })
+    expect((await api.data.dataset('saved_folders').query({})).rows.map(row => row.id).sort()).toEqual(['deep', 'docs', 'work'])
+  })
+
+  it('deletes single visits and whole visit groups by record ID', async () => {
+    const { call } = fixture(), page = { url: 'https://forest.example', title: 'Forest', ts: 1 }
+    for (const [index, id] of ['v1', 'v2', 'v3'].entries()) await call('history.append', { profileId: 'default', page: { ...page, ts: index + 1 }, id })
+    expect(await call('history.delete', { profileId: 'default', ids: ['v2'] })).toEqual({ deleted: 1 })
+    expect((await call<PagesSnapshot>('history.list', { profileId: 'default' })).pages.map(value => value.id)).toEqual(['v3', 'v1'])
+    expect(await call('history.delete', { profileId: 'default', ids: ['v1', 'v3', 'missing'] })).toEqual({ deleted: 2 })
+    expect(await call('history.delete', { profileId: 'default', ids: ['gone'] })).toEqual({ deleted: 0 })
+    expect((await call<PagesSnapshot>('history.list', { profileId: 'default' })).pages).toEqual([])
+    await expect(call('history.delete', { profileId: 'incognito', ids: ['v1'] })).rejects.toMatchObject({ code: 'ACTION_UNAVAILABLE' })
+    await expect(call('history.delete', { profileId: 'default', ids: [] })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   })
 
   it('cancels after owner reads before a durable mutation', async () => {

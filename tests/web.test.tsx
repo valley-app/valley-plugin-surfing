@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockValleyApi } from './mock'
 import { register } from '../src/index'
 import { registerWebCommands } from '../src/commands'
@@ -1123,6 +1123,114 @@ describe('web store (reading list)', () => {
 
     await store.removeFromReadingList('default', 'https://one.example')
     expect((datasets.get('surfing.saved_pages') ?? []).filter((r) => r.kind === 'reading').map((r) => r.url)).toEqual(['https://two.example'])
+  })
+})
+
+describe('web store (folders)', () => {
+  it('nests folders to any depth, renames, moves and deletes a folder with its contents', async () => {
+    const { api, datasets } = createMockValleyApi()
+    const store = createStore(api)
+    const a = 'https://a.example', b = 'https://b.example', c = 'https://c.example'
+    await store.toggleFavorite('default', { url: a, title: 'A', ts: 1 })
+    await store.toggleFavorite('default', { url: b, title: 'B', ts: 2 })
+    const work = await store.createSavedFolder('default', 'favorite', 'Work')
+    const docs = await store.createSavedFolder('default', 'favorite', 'Docs', work)
+    const deep = await store.createSavedFolder('default', 'favorite', 'Deep', docs)
+    await store.moveSaved('default', 'favorite', { type: 'page', url: a }, deep, 0)
+    await store.renameSaved('default', 'favorite', a, 'Renamed')
+    await store.renameSavedFolder('default', 'favorite', docs, 'Documents')
+    expect(store.getSnapshot().favoriteFolders).toEqual([{ id: work, name: 'Work' }, { id: docs, name: 'Documents', parentId: work }, { id: deep, name: 'Deep', parentId: docs }])
+    expect(store.getSnapshot().favorites).toEqual([{ url: b, title: 'B', ts: 2 }, { url: a, title: 'Renamed', ts: 1, folderId: deep }])
+    expect(datasets.get('surfing.saved_pages')?.find((row) => row.url === a)).toMatchObject({ folderId: deep, title: 'Renamed' })
+    expect(datasets.get('surfing.saved_folders')).toHaveLength(3)
+
+    await store.moveSaved('default', 'favorite', { type: 'folder', id: work }, deep, 0)
+    expect(store.getSnapshot().favoriteFolders.find((folder) => folder.id === work)?.parentId).toBeUndefined()
+
+    await store.toggleFavorite('default', { url: c, title: 'C', ts: 3 })
+    await store.moveSaved('default', 'favorite', { type: 'page', url: b }, undefined, 0)
+    expect(store.getSnapshot().favorites.filter((page) => !page.folderId).map((page) => page.url)).toEqual([b, c])
+
+    await store.deleteSavedFolder('default', 'favorite', work)
+    expect(store.getSnapshot().favoriteFolders).toEqual([])
+    expect(store.getSnapshot().favorites.map((page) => page.url)).toEqual([b, c])
+    expect(datasets.get('surfing.saved_folders') ?? []).toEqual([])
+  })
+})
+
+describe('sidebar lists', () => {
+  const panelView = (api: ReturnType<typeof createMockValleyApi>['api']) => (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
+    .find(([id]) => id === 'surfing.panel')![1]
+  const dataTransfer = () => ({ setData: vi.fn(), getData: vi.fn(() => ''), effectAllowed: '', dropEffect: '' })
+
+  it('shows favorites with their site icon on the left, renames them, makes folders and drops pages into them', async () => {
+    const { api } = createMockValleyApi()
+    const dispose = register(api)
+    await tick()
+    const store = getStore()!
+    await store.toggleFavorite('default', { url: 'https://forest.example/a/very/long/path?with=query', title: 'Forest', ts: 1 })
+    const trees = await store.createSavedFolder('default', 'favorite', 'Trees')
+    render(React.createElement(panelView(api)))
+    const row = (await screen.findByText('Forest')).closest('.web-list-row') as HTMLElement
+    expect(row.querySelector('.web-list-open')!.firstElementChild!.classList.contains('web-list-favicon')).toBe(true)
+    expect(document.querySelector('[title*="forest.example"]')).toBeNull()
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Rename' }))
+    const input = screen.getByRole('textbox', { name: 'Name' })
+    fireEvent.change(input, { target: { value: 'Woods' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(store.getSnapshot().favorites[0].title).toBe('Woods'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'New folder' }))
+    const name = await screen.findByRole('textbox', { name: 'Folder name' })
+    fireEvent.change(name, { target: { value: 'Moss' } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+    await waitFor(() => expect(store.getSnapshot().favoriteFolders.map((folder) => folder.name)).toEqual(['Trees', 'Moss']))
+
+    const page = (await screen.findByText('Woods')).closest('.web-list-row') as HTMLElement
+    const folder = screen.getByText('Trees').closest('.web-list-row') as HTMLElement
+    const transfer = dataTransfer()
+    fireEvent.dragStart(page, { dataTransfer: transfer })
+    fireEvent.dragOver(folder, { dataTransfer: transfer })
+    expect(folder.classList.contains('is-drop-into')).toBe(true)
+    fireEvent.drop(folder, { dataTransfer: transfer })
+    await waitFor(() => expect(store.getSnapshot().favorites[0].folderId).toBe(trees))
+    expect(screen.getByText('Trees').closest('button')!.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Woods')).toBeTruthy()
+    cleanup()
+    dispose()
+  })
+
+  it('deletes one Timeline entry directly and a whole Timeline group after Delete is chosen', async () => {
+    const { api, confirmations } = createMockValleyApi()
+    const dispose = register(api)
+    await tick()
+    const store = getStore()!
+    const tab = store.openTab('')
+    for (const url of ['https://one.example/', 'https://two.example/', 'https://three.example/']) store.reportUrl(tab, url)
+    await waitFor(() => expect(store.getSnapshot().history).toHaveLength(3))
+    render(React.createElement(panelView(api)))
+    fireEvent.click(screen.getByTitle('Timeline'))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Delete from history' }))[0])
+    await waitFor(() => expect(store.getSnapshot().history.map((entry) => entry.url)).toEqual(['https://two.example/', 'https://one.example/']))
+    expect(document.querySelector('[title*="example/"]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete these entries' }))
+    await waitFor(() => expect(confirmations).toHaveLength(1))
+    expect(store.getSnapshot().history).toHaveLength(2)
+    vi.mocked(api.ui.confirm).mockResolvedValueOnce('delete')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete these entries' }))
+    await waitFor(() => expect(store.getSnapshot().history).toEqual([]))
+    expect(vi.mocked(api.ui.confirm).mock.calls[1][0]).toMatchObject({
+      message: 'This removes 2 entries from the browsing history.',
+      actions: [
+        { label: 'Cancel', value: 'cancel', variant: 'ghost' },
+        { label: 'Delete', value: 'delete', variant: 'danger' }
+      ]
+    })
+    expect(await store.readHistory('default')).toEqual([])
+    cleanup()
+    dispose()
   })
 })
 

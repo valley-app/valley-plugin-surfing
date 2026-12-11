@@ -184,7 +184,7 @@
     {
       "id": "saved_pages",
       "store": "durable",
-      "version": 1,
+      "version": 2,
       "title": "Saved pages",
       "primaryKey": [
         "profileId",
@@ -213,6 +213,10 @@
         },
         "position": {
           "type": "integer"
+        },
+        "folderId": {
+          "type": "text",
+          "nullable": true
         }
       },
       "indexes": [
@@ -226,6 +230,70 @@
         }
       ],
       "titleKey": "auto.7f3842d0a2fe"
+    },
+    {
+      "id": "saved_folders",
+      "store": "durable",
+      "version": 1,
+      "title": "Saved folders",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": {
+        "id": {
+          "type": "text"
+        },
+        "profileId": {
+          "type": "text"
+        },
+        "kind": {
+          "type": "text",
+          "enum": [
+            "favorite",
+            "reading"
+          ]
+        },
+        "parentId": {
+          "type": "text",
+          "nullable": true
+        },
+        "name": {
+          "type": "text"
+        },
+        "position": {
+          "type": "integer"
+        }
+      },
+      "indexes": [
+        {
+          "id": "profile_kind_position",
+          "columns": [
+            "profileId",
+            "kind",
+            "position"
+          ]
+        }
+      ],
+      "titleKey": "surfing.dataset.savedFolders"
+    }
+  ],
+  "datasetMigrations": [
+    {
+      "id": "saved-page-folders-v2",
+      "store": "durable",
+      "fromVersion": 1,
+      "toVersion": 2,
+      "steps": [
+        {
+          "operation": "add-column",
+          "dataset": "saved_pages",
+          "column": "folderId",
+          "definition": {
+            "type": "text",
+            "nullable": true
+          }
+        }
+      ]
     }
   ],
   "storageInventory": [
@@ -1432,12 +1500,46 @@
                       "ts": {
                         "type": "number",
                         "minimum": 0
+                      },
+                      "folderId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
                       }
                     },
                     "required": [
                       "url",
                       "title",
                       "ts"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "folders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "pattern": "\\S"
+                      },
+                      "parentId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
                     ],
                     "additionalProperties": false
                   }
@@ -1449,6 +1551,7 @@
               },
               "required": [
                 "pages",
+                "folders",
                 "revision"
               ],
               "additionalProperties": false,
@@ -1471,7 +1574,7 @@
         "metadata": {
           "command": {
             "id": "saved.set",
-            "description": "Replace a reviewed favorite or reading list atomically using its observed revision. Private profile lists stay in the UI session.",
+            "description": "Replace a reviewed favorite or reading list and its folders atomically using its observed revision. Omitted folders keep the stored folders. Private profile lists stay in the UI session.",
             "effect": "write",
             "inputSchema": {
               "type": "object",
@@ -1505,6 +1608,11 @@
                       "ts": {
                         "type": "number",
                         "minimum": 0
+                      },
+                      "folderId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
                       }
                     },
                     "required": [
@@ -1515,6 +1623,36 @@
                     "additionalProperties": false
                   },
                   "maxItems": 10000
+                },
+                "folders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "pattern": "\\S"
+                      },
+                      "parentId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 2000
                 },
                 "expectedRevision": {
                   "type": "integer",
@@ -1550,12 +1688,46 @@
                       "ts": {
                         "type": "number",
                         "minimum": 0
+                      },
+                      "folderId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
                       }
                     },
                     "required": [
                       "url",
                       "title",
                       "ts"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "folders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "pattern": "\\S"
+                      },
+                      "parentId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
                     ],
                     "additionalProperties": false
                   }
@@ -1567,6 +1739,7 @@
               },
               "required": [
                 "pages",
+                "folders",
                 "revision"
               ],
               "additionalProperties": false,
@@ -1626,6 +1799,11 @@
                       "ts": {
                         "type": "number",
                         "minimum": 0
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
                       }
                     },
                     "required": [
@@ -1707,6 +1885,11 @@
                       "ts": {
                         "type": "number",
                         "minimum": 0
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
                       }
                     },
                     "required": [
@@ -1803,6 +1986,65 @@
               },
               "required": [
                 "recorded"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            }
+          }
+        }
+      },
+      {
+        "id": "command.history.delete",
+        "version": "1.0.0",
+        "method": "command.history.delete",
+        "operation": true,
+        "request": {
+          "type": "unknown"
+        },
+        "response": {
+          "type": "unknown"
+        },
+        "metadata": {
+          "command": {
+            "id": "history.delete",
+            "description": "Delete the named visits from a profile browsing history; visits the caller did not name stay.",
+            "effect": "write",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "minItems": 1,
+                  "maxItems": 100000
+                }
+              },
+              "required": [
+                "profileId",
+                "ids"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "outputSchema": {
+              "type": "object",
+              "properties": {
+                "deleted": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "deleted"
               ],
               "additionalProperties": false,
               "$schema": "http://json-schema.org/draft-07/schema#"
