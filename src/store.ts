@@ -1175,7 +1175,8 @@ export class WebStore {
     if (!t) return
     const label = t.title || hostOf(t.url) || 'New tab'
     try {
-      this.api.workspace.setMainTabTitle(label, id)
+      if (id === '__single') this.api.workspace.setMainTabTitle(label)
+      else this.api.workspace.setMainTabTitle(label, id)
     } catch {
       /* host not ready */
     }

@@ -67,6 +67,18 @@ describe('web plugin', () => {
     } finally { cleanup(); dispose() }
   })
 
+  it('labels a Surfing tab opened without an instance id (New Tab) with its page title', async () => {
+    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const dispose = register(api)
+    try {
+      const surface = api.interop.extensions.providers(PLUGIN_SURFACE_V1).find((provider) => provider.extension.surface === 'main_workspace')!.extension
+      await surface.restore({ profileId: 'default', url: 'https://example.test/meadow', title: 'Meadow' }, undefined, { background: true })
+      expect(api.workspace.setMainTabTitle).toHaveBeenLastCalledWith('Meadow')
+      await surface.restore({ profileId: 'default', url: 'https://example.test/forest', title: 'Forest' }, 'saved-tab', { background: true })
+      expect(api.workspace.setMainTabTitle).toHaveBeenLastCalledWith('Forest', 'saved-tab')
+    } finally { dispose() }
+  })
+
   it('restores explicit page and profile targets without focus, preserves private URLs, and returns structured browser results', async () => {
     const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
     const dispose = register(api)

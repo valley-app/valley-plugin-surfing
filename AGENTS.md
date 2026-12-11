@@ -9,6 +9,7 @@ Surfing is an embedded browser: websites open as workspace tabs with isolated pr
 ### Website toolbar and metadata
 
 - The website toolbar (11 Dec) reserves the host navigation area, then orders Reload, Website URL and a round profile switch showing only the profile mark (its menu lists the profiles, New private tab and Edit profile, and moves the tab to the chosen profile), then the host actions menu. There is no Star button: the ⋯ menu starts with Add to/Remove from Favorites and Add page to Reading list.
+- A tab opened without a Surfing instance id (New Tab's Surfing link) runs as `__single`; its label goes to the host with `setMainTabTitle(label)` and no instance id, never `'__single'`, or the tab keeps the plugin name (11 Dec).
 - A website tab shows the site's favicon as its tab icon (11 Dec): the backend fetches the page's declared icon, else `/favicon.ico`, and the page redraws it as a 32px PNG `data:` URI for `visual.src` (SDK 8.18). Private tabs keep the profile icon.
 - Valley Bookmarks and every Surfing Reading list control use visibly distinct bookmark and eyeglasses glyphs.
 - Website Metadata precedes Profile Metadata and shows read-only Markdown rows in this order: Title, URL, Security, favicon preview, website icon URL, Language. Never render Title or URL as inputs, and omit Profile there. Profile Metadata uses `FaUser` and contains exactly Profile, Private and Hidden, in that order.
