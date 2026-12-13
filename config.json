@@ -838,7 +838,7 @@
         "metadata": {
           "command": {
             "id": "profiles.set",
-            "description": "Replace the reviewed profile and ad-block configuration atomically. Preserve Incognito and one visible normal profile; deleting profiles removes saved pages and history. Browser partition cleanup is reported as deferred.",
+            "description": "Replace the reviewed profile and ad-block configuration atomically. Preserve Incognito and at least one normal profile; deleting profiles removes saved pages and history. Browser partition cleanup is reported as deferred.",
             "effect": "write",
             "inputSchema": {
               "type": "object",
@@ -1179,7 +1179,7 @@
         "metadata": {
           "command": {
             "id": "profiles.patch",
-            "description": "Change one profile name, icon, visibility or ad-block configuration using both observed revisions.",
+            "description": "Change one profile name, icon, Private or Agent switch, or ad-block configuration using both observed revisions.",
             "effect": "write",
             "inputSchema": {
               "type": "object",
