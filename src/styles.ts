@@ -15,7 +15,7 @@ const CSS = `
 .web-host webview, .web-host .web-guest { flex:1; width:100%; height:100%; border:0; }
 .web-shortcut-message { padding:var(--space-3); color:var(--text-secondary); font-size:0.75rem; }
 .web-shortcut-message[role="alert"] { color:var(--negative-color); }
-.web-fence { display:flex; flex-direction:column; width:100%; margin:0.5em 0; overflow:hidden; }
+.web-fence { display:flex; flex-direction:column; width:100%; margin:8px 0; border:1px solid var(--border-light); border-radius:var(--radius); background:var(--container-color); overflow:hidden; }
 .web-fence-bar { display:flex; align-items:center; gap:8px; min-height:30px; padding:2px 4px 2px 10px; border-bottom:1px solid var(--border-light); }
 .web-fence-url { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); font-size:0.75rem; }
 .web-fence .web-host { background:var(--surface-color); }
