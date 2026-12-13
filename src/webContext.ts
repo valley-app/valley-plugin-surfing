@@ -7,7 +7,7 @@ import { api } from './runtime'
 
 export type { ActiveWebContext }
 
-export function current(): ActiveWebContext | null {
+function current(): ActiveWebContext | null {
   return api.interop.state.get(WEB_ACTIVE_CONTEXT_V1)
 }
 

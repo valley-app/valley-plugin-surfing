@@ -12,7 +12,7 @@ const CSS = `
 .web-toolbar-profile .web-profile-mark { width:16px; height:16px; font-size:12px; }
 .web-toolbar-profile .web-profile-mark svg { width:14px; height:14px; }
 .web-host { flex:1; min-height:0; position:relative; display:flex; }
-.web-host webview, .web-host .web-guest { flex:1; width:100%; height:100%; border:0; }
+.web-host webview { flex:1; width:100%; height:100%; border:0; }
 .web-shortcut-message { padding:var(--space-3); color:var(--text-secondary); font-size:0.75rem; }
 .web-shortcut-message[role="alert"] { color:var(--negative-color); }
 .web-fence { display:flex; flex-direction:column; width:100%; margin:8px 0; border:1px solid var(--border-light); border-radius:var(--radius); background:var(--container-color); overflow:hidden; }
@@ -190,7 +190,6 @@ const CSS = `
 .web-profile-badge { flex:0 0 auto; padding:1px 7px; border:1px solid var(--border-light); border-radius:999px; color:var(--text-tertiary); font-size:0.6875rem; line-height:1.5; text-transform:lowercase; }
 /* The detail page's identity header, matching Accounts'/Email's. */
 .web-detail-identity { display:flex; align-items:center; gap:12px; padding:14px 0; }
-.web-row-actions { display:flex; align-items:center; gap:var(--space-2); flex-shrink:0; }
 .web-link-btn { padding:2px 6px; border:none; border-radius:5px; background:none; color:var(--accent-color); font-size:0.75rem; cursor:pointer; white-space:nowrap; -webkit-app-region:no-drag; }
 .web-link-btn:hover { background:var(--hover-bg); }
 .web-link-btn.danger { color:#e5484d; }

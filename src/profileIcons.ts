@@ -39,7 +39,7 @@ function registry(owner = api) {
     listeners: new Set<() => void>()
   }))
 }
-export function subscribeSurfingIcons(listener: () => void, owner = api): () => void {
+function subscribeSurfingIcons(listener: () => void, owner = api): () => void {
   const current = registry(owner)
   current.listeners.add(listener)
   return () => { current.listeners.delete(listener) }

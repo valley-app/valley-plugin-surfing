@@ -167,7 +167,7 @@ export const ChevronLeftIcon = (p: IconProps): ReactElement => (
  * The pickable profile marks, built per call so the labels follow the app
  * language. A profile with no icon falls back to the first letter of its name.
  */
-export function profileGlyphs(): { id: string; label: string }[] {
+function profileGlyphs(): { id: string; label: string }[] {
   return [
     { id: 'person', label: uiText('auto.8c41ae88467f') },
     { id: 'home', label: uiText('auto.70f8bb9a8a53') },

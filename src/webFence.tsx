@@ -20,7 +20,7 @@ export const DEFAULT_FENCE_HEIGHT = 420
 const MIN_FENCE_HEIGHT = 120
 const MAX_FENCE_HEIGHT = 2000
 
-export const WEB_FENCE_EXAMPLES = [
+const WEB_FENCE_EXAMPLES = [
   { id: 'website', label: 'Website', code: 'https://example.com' },
   { id: 'height', label: 'Website with height', code: 'https://en.wikipedia.org/wiki/Zurich\nheight: 520' }
 ]
@@ -38,7 +38,7 @@ function ReloadIcon(): React.ReactElement {
 }
 
 /** A website inside a note: the address bar with "Open in tab" and reload, then the page once it scrolls into view. Without `height` it fills its container. */
-export function WebFrame({ url, height }: { url: string; height?: number }): React.ReactElement {
+function WebFrame({ url, height }: { url: string; height?: number }): React.ReactElement {
   const { store, snap } = useWeb()
   const host = React.useRef<HTMLDivElement>(null)
   const guest = React.useRef<string | undefined>(undefined)

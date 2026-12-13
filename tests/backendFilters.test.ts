@@ -26,7 +26,7 @@ beforeEach(() => {
   mock = createMockValleyApi({ manifest: { id: 'renamed-browser' } })
   network = { fetch: vi.fn(async ({ url }: { url: string }) => ({ status: 200, headers: {}, bodyBase64: bytes(url.endsWith('resources.json') ? resources : rules) })) }
   calls = []
-  runBackground = vi.fn((method: string, payload: unknown) => filters.buildOperation(payload, { api }))
+  runBackground = vi.fn((_method: string, payload: unknown) => filters.buildOperation(payload, { api }))
   api = { data: mock.api.data, network, lifecycle: { runBackground }, rpc: { handle: vi.fn(() => () => {}), handleOperation: vi.fn(() => () => {}), emit: vi.fn() } } as unknown as PluginBackendApi
 })
 afterEach(() => { vi.restoreAllMocks() })
@@ -151,7 +151,7 @@ describe('package-owned browser filter engine', () => {
   it.each(['disable', 'dispose'])('discards a pending engine after %s', async (action) => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
-    runBackground.mockImplementationOnce(async (method: string, payload: unknown) => { await gate; return filters.buildOperation(payload, { api }) })
+    runBackground.mockImplementationOnce(async (_method: string, payload: unknown) => { await gate; return filters.buildOperation(payload, { api }) })
     const filters_ = create()
     const dispose = filters_.register()
     await filters_.configure(config)
