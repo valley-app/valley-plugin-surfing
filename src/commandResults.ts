@@ -1,4 +1,4 @@
-import config from '../config.json'
+import { runtime } from '../config.json'
 
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false })
 const text = { type: 'string', maxLength: 16384 }
@@ -6,7 +6,7 @@ const count = { type: 'integer', minimum: 0 }
 const array = (items: unknown, maxItems = 10000) => ({ type: 'array', items, maxItems })
 const nullable = (schema: unknown) => ({ anyOf: [schema, { type: 'null' }] })
 type OwnerContract = { id: string; outputSchema: Record<string, unknown> }
-const services = config.runtime.services as Array<{ metadata?: { commands?: OwnerContract[]; command?: OwnerContract } }>
+const services = runtime.services as Array<{ metadata?: { commands?: OwnerContract[]; command?: OwnerContract } }>
 const contracts = services.flatMap(service => service.metadata?.commands ?? (service.metadata?.command ? [service.metadata.command] : []))
 function backend(id: string, ...path: string[]): Record<string, unknown> {
   const contract = contracts.find(command => command.id === id)

@@ -1,6 +1,6 @@
 import type { PluginBackendApi, PluginBackendOperationContext } from '@valley/plugin-sdk'
 import { registerWorkflowContribution, type WorkflowContributionContract, type WorkflowExecutionRequest, type WorkflowContributionRegistrationOptions } from '@valley/plugin-sdk/workflow'
-import config from '../../config.json'
+import { runtime } from '../../config.json'
 
 type Handler = (input: unknown, context: PluginBackendOperationContext) => unknown | Promise<unknown>
 type Binding = { method: string; constants?: Record<string, unknown>; inputProperty?: string; result?: string; wrap: boolean; effect: string }
@@ -71,7 +71,7 @@ export function createWorkflowAdapter(api: PluginBackendApi, options: WorkflowCo
     if (!handler) throw Object.assign(new Error('Workflow backend operation is unavailable'), { code: 'PROVIDER_UNAVAILABLE', fatal: true, transient: false, retryable: false })
     return handler(input, context)
   }
-  const contract = (config.runtime.services as unknown as Array<{ id: string; metadata?: { workflow?: WorkflowContributionContract } }>).find(service => service.id === 'workflow.provider')!.metadata!.workflow!
+  const contract = (runtime.services as unknown as Array<{ id: string; metadata?: { workflow?: WorkflowContributionContract } }>).find(service => service.id === 'workflow.provider')!.metadata!.workflow!
   const contribution = registerWorkflowContribution(api, contract, (request, context) => {
     const binding = bindings[request.nodeTypeId]
     if (!binding) throw new Error('Unknown registered Workflow block')
