@@ -31,6 +31,7 @@ import {
   reconcileProfiles,
   searchUrl,
   folderFamily,
+  hostOf,
   type HistoryEntry,
   type SavedFolder,
   type SavedPage,
@@ -208,14 +209,6 @@ function sameOrigin(a: string | undefined, b: string): boolean {
     return Boolean(a) && new URL(a!).origin === new URL(b).origin
   } catch {
     return false
-  }
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname || url
-  } catch {
-    return url
   }
 }
 

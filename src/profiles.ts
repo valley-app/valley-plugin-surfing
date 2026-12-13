@@ -220,6 +220,15 @@ export function folderFamily(folders: SavedFolder[], id: string): Set<string> {
 /** Format a Timeline entry's timestamp using the host's General-settings
  *  date/time format (`dateFormat` pattern + 12h/24h), so history reads the same
  *  as dates shown elsewhere in the app. */
+/** Hostname for a page's secondary line (falls back to the url). */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname || url
+  } catch {
+    return url
+  }
+}
+
 export function formatHistoryTimestamp(ts: number, dateFormat: string, timeFormat: '24h' | '12h'): string {
   const d = new Date(ts)
   const pad = (n: number): string => String(n).padStart(2, '0')

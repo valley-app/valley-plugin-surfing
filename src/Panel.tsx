@@ -8,6 +8,7 @@ import {
   folderFamily,
   formatHistoryTimestamp,
   groupHistory,
+  hostOf,
   INCOGNITO_PROFILE_ID,
   isIncognito,
   normalProfiles,
@@ -20,15 +21,6 @@ import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, 
 import { faviconFor, subscribeFavicons } from './favicons'
 import { openProfileSettings } from './Settings'
 import { uiText } from './localization'
-
-/** Hostname for the secondary line of a saved-page row (falls back to the url). */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname || url
-  } catch {
-    return url
-  }
-}
 
 /** A star glyph for the Favorites list tab. */
 const StarIcon: FC = () => (

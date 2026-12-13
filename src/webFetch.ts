@@ -5,6 +5,7 @@ import type { ValleyPluginApi } from '@valley/plugin-sdk'
 import type { ValleyCancellation } from '@valley/plugin-sdk/valleyCancellation'
 import { contentType as parseContentType, fromBase64 } from './archives'
 import type { WebStore } from './store'
+import { hostOf } from './profiles'
 import { fetchTarget, type WebFetchFailure, type WebFetchResponse } from './webFetchContract'
 
 const turndown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' })
@@ -119,10 +120,6 @@ export function formatFetchResult(page: WebFetchPage): string {
     ? page.startIndex > 0 ? `\n[Characters ${page.startIndex}–${page.totalChars} of ${page.totalChars}.]` : ''
     : `\n[Showing characters ${page.startIndex}–${page.nextStartIndex} of ${page.totalChars}. Call again with startIndex ${page.nextStartIndex} for more.]`
   return `Fetched ${page.url}${title} · ${facts.join(' · ')}${range}\n\n${page.content || '(no text content)'}`
-}
-
-function hostOf(url: string): string {
-  try { return new URL(url).hostname } catch { return url }
 }
 
 function hash53(value: string, seed: number): string {
