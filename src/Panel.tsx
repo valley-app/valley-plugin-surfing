@@ -9,13 +9,14 @@ import {
   formatHistoryTimestamp,
   groupHistory,
   INCOGNITO_PROFILE_ID,
-  switcherProfiles,
+  isIncognito,
+  normalProfiles,
   type SavedFolder,
   type SavedPage,
   type TimelineGroupKey,
   type WebProfile
 } from './profiles'
-import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, GlobeIcon, IncognitoIcon, CollapseAllIcon, ExpandAllIcon, MoreIcon, OpenTabIcon, PencilIcon, PlusIcon, ProfileMark, TrashIcon } from './icons'
+import { ChevronIcon, ChevronRightIcon, ValleyIcon, EyeglassesIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, GlobeIcon, IncognitoIcon, CollapseAllIcon, ExpandAllIcon, MenuProfileMark, MoreIcon, OpenTabIcon, PencilIcon, PlusIcon, ProfileMark, TrashIcon } from './icons'
 import { faviconFor, subscribeFavicons } from './favicons'
 import { openProfileSettings } from './Settings'
 import { uiText } from './localization'
@@ -91,7 +92,7 @@ function timelineGroupLabel(key: TimelineGroupKey): string {
 }
 
 /** Favorites/Reading list/Timeline/Assistant switcher as icon tabs (mirrors the Clock plugin's tab strip). */
-const ListTabs: FC<{ active: ListKind; fetching: boolean; onSelect: (kind: ListKind) => void; tools?: ReactNode }> = ({ active, fetching, onSelect, tools }) => (
+const ListTabs: FC<{ active: ListKind; fetching: boolean; assistant: boolean; onSelect: (kind: ListKind) => void; tools?: ReactNode }> = ({ active, fetching, assistant, onSelect, tools }) => (
   <div className="web-list-tabs">
     <button
       className={`web-list-tab${active === 'favorites' ? ' active' : ''}`}
@@ -117,16 +118,18 @@ const ListTabs: FC<{ active: ListKind; fetching: boolean; onSelect: (kind: ListK
     >
       <TimelineIcon />
     </button>
-    <button
-      className={`web-list-tab${active === 'assistant' ? ' active' : ''}`}
-      title={uiText('surfing.activity.title')}
-      aria-label={fetching ? uiText('surfing.activity.titleBusy') : uiText('surfing.activity.title')}
-      aria-pressed={active === 'assistant'}
-      onClick={() => onSelect('assistant')}
-    >
-      <AssistantIcon />
-      {fetching && <span className="web-list-tab-dot" aria-hidden="true" />}
-    </button>
+    {assistant && (
+      <button
+        className={`web-list-tab${active === 'assistant' ? ' active' : ''}`}
+        title={uiText('surfing.activity.title')}
+        aria-label={fetching ? uiText('surfing.activity.titleBusy') : uiText('surfing.activity.title')}
+        aria-pressed={active === 'assistant'}
+        onClick={() => onSelect('assistant')}
+      >
+        <AssistantIcon />
+        {fetching && <span className="web-list-tab-dot" aria-hidden="true" />}
+      </button>
+    )}
     {tools && <div className="web-list-tools">{tools}</div>}
   </div>
 )
@@ -238,7 +241,7 @@ export function profileMenuItems({ profiles, shown, isPrivate, onSelect, onPriva
       label: p.name,
       type: 'radio' as const,
       checked: !isPrivate && p.id === shown?.id,
-      icon: <ProfileMark icon={p.icon} name={p.name} className="web-profile-mark web-profile-mark--plain" />,
+      icon: <MenuProfileMark icon={p.icon} name={p.name} className="web-profile-mark web-profile-mark--plain" />,
       onSelect: () => onSelect(p.id)
     })),
     { type: 'separator' as const },
@@ -713,14 +716,14 @@ const SavedTree: FC<{
  */
 export const Panel: FC = () => {
   const { snap } = useWeb()
-  const [listKind, setListKind] = React.useState<ListKind>('favorites')
+  const [selectedList, setListKind] = React.useState<ListKind>('favorites')
   const [editing, setEditing] = React.useState<string | null>(null)
   const [, redrawGroups] = React.useReducer((n: number) => n + 1, 0)
   const activeWeb = useActiveWebContext()
   const { dateFormat, timeFormat } = useHostDateFormat()
   const activeId = snap.activeProfileId
   const activeProfile = snap.profiles.find((p) => p.id === activeId)
-  const switcher = switcherProfiles(snap.profiles)
+  const switcher = normalProfiles(snap.profiles)
 
   // The session the focused tab actually runs in. A private tab is not a profile
   // switch, so the sidebar (and its lists) stay on the user's own profile — but
@@ -728,8 +731,12 @@ export const Panel: FC = () => {
   // no way to tell a private tab from a normal one.
   const focusedProfileId = activeWeb ? snap.tabs[activeWeb.instanceId]?.profileId : undefined
   const focusedProfile = focusedProfileId ? snap.profiles.find((p) => p.id === focusedProfileId) : undefined
-  const showingPrivate = focusedProfile?.private === true
+  const showingPrivate = isIncognito(focusedProfile)
   const shownProfile = showingPrivate ? focusedProfile : activeProfile
+  // A profile with its Assistant switch off hides the Assistant list; a selected one falls back to Favorites.
+  const assistantShown = !shownProfile || isIncognito(shownProfile) || shownProfile.assistant
+  const listKind: ListKind = selectedList === 'assistant' && !assistantShown ? 'favorites' : selectedList
+  React.useEffect(() => { if (!assistantShown && selectedList === 'assistant') setListKind('favorites') }, [assistantShown, selectedList])
 
   /** Open a fresh tab in the active profile — empty, so the guest loads the
    *  homepage and the tab's own address bar takes over from here. */
@@ -954,7 +961,7 @@ export const Panel: FC = () => {
         </button>
       </div>
 
-      <ListTabs active={listKind} fetching={snap.agentActivity.some((entry) => entry.state === 'running')} onSelect={setListKind} tools={listTools} />
+      <ListTabs active={listKind} fetching={snap.agentActivity.some((entry) => entry.state === 'running')} assistant={assistantShown} onSelect={setListKind} tools={listTools} />
 
       {listKind === 'favorites' && (
         <ListPane>

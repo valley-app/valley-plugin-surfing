@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   canDeleteProfile,
-  canHideProfile,
   DEFAULT_ADBLOCK_FREQUENCY,
   DEFAULT_ADBLOCK_RULES,
   DEFAULT_PROFILE_ID,
@@ -10,10 +9,13 @@ import {
   groupHistory,
   INCOGNITO_PROFILE_ID,
   incognitoProfile,
+  isIncognito,
   normalizeProfile,
   normalizeSettings,
+  normalProfiles,
+  partitionFor,
+  profilePartitions,
   reconcileProfiles,
-  switcherProfiles,
   type WebProfile
 } from '../src/profiles'
 
@@ -21,6 +23,7 @@ const profile = (id: string, patch: Partial<WebProfile> = {}): WebProfile => ({
   id,
   name: id.toUpperCase(),
   createdAt: 1,
+  assistant: true,
   adblockEnabled: true,
   adblockRules: DEFAULT_ADBLOCK_RULES,
   adblockFrequency: DEFAULT_ADBLOCK_FREQUENCY,
@@ -28,30 +31,38 @@ const profile = (id: string, patch: Partial<WebProfile> = {}): WebProfile => ({
 })
 
 describe('reconcileProfiles', () => {
-  it('carries icon and hidden through a round trip', () => {
+  it('carries icon, Private and Assistant through a round trip', () => {
     const [fungi, spores] = reconcileProfiles([
-      profile('fungi', { icon: 'leaf' }),
-      profile('spores', { hidden: true })
+      profile('fungi', { icon: 'leaf', private: true }),
+      profile('spores', { assistant: false })
     ])
-    expect(fungi.icon).toBe('leaf')
-    expect(spores.hidden).toBe(true)
+    expect(fungi).toMatchObject({ icon: 'leaf', private: true, assistant: true })
+    expect(spores.assistant).toBe(false)
+    expect(spores.private).toBeUndefined()
   })
 
-  it('omits the flags when they are unset', () => {
-    const [fungi] = reconcileProfiles([profile('fungi')])
+  it('omits the optional flags when they are unset and has no hidden flag', () => {
+    const [fungi] = reconcileProfiles([{ ...profile('fungi'), hidden: true } as WebProfile])
     expect(fungi).toEqual({
       id: 'fungi',
       name: 'FUNGI',
       createdAt: 1,
+      assistant: true,
       adblockEnabled: true,
       adblockRules: DEFAULT_ADBLOCK_RULES,
       adblockFrequency: DEFAULT_ADBLOCK_FREQUENCY
     })
   })
 
-  it('still pins Default as the fallback and Incognito last', () => {
+  it('still pins Default as the fallback and Incognito last, private and without the assistant', () => {
     const profiles = reconcileProfiles([])
     expect(profiles.map((p) => p.id)).toEqual([DEFAULT_PROFILE_ID, INCOGNITO_PROFILE_ID])
+    expect(profiles[1]).toMatchObject({ private: true, assistant: false })
+  })
+
+  it('never lets a stored Incognito row turn its Assistant on', () => {
+    const profiles = reconcileProfiles([profile('fungi'), { ...incognitoProfile(), assistant: true, private: false }])
+    expect(profiles.find(isIncognito)).toMatchObject({ private: true, assistant: false })
   })
 
   it('preserves a customized Default alongside additional profiles', () => {
@@ -73,56 +84,58 @@ describe('canDeleteProfile', () => {
     expect(canDeleteProfile(withAnother, 'fungi')).toBe(true)
     expect(canDeleteProfile(withAnother, INCOGNITO_PROFILE_ID)).toBe(false)
   })
+
+  it('counts a private normal profile as a normal profile', () => {
+    const profiles = reconcileProfiles([profile('fungi'), profile('spores', { private: true })])
+    expect(canDeleteProfile(profiles, 'fungi')).toBe(true)
+    expect(canDeleteProfile(profiles, 'spores')).toBe(true)
+  })
 })
 
 describe('normalizeProfile', () => {
-  it('reads icon and hidden tolerantly', () => {
-    expect(normalizeProfile({ id: 'fungi', name: 'Fungi', icon: ' leaf ', hidden: true })).toEqual({
+  it('reads icon, Private and Assistant tolerantly and drops a stored hidden flag', () => {
+    expect(normalizeProfile({ id: 'fungi', name: 'Fungi', icon: ' leaf ', hidden: true, private: true, assistant: false })).toEqual({
       id: 'fungi',
       name: 'Fungi',
       createdAt: 0,
       icon: 'leaf',
-      hidden: true,
+      private: true,
+      assistant: false,
       adblockEnabled: true,
       adblockRules: DEFAULT_ADBLOCK_RULES,
       adblockFrequency: DEFAULT_ADBLOCK_FREQUENCY
     })
   })
 
-  it('drops a blank icon and a non-boolean hidden', () => {
-    const p = normalizeProfile({ id: 'fungi', icon: '   ', hidden: 'yes' })
+  it('drops a blank icon, defaults Assistant on and ignores a non-boolean Private', () => {
+    const p = normalizeProfile({ id: 'fungi', icon: '   ', private: 'yes' })
     expect(p).not.toBeNull()
     expect(p?.icon).toBeUndefined()
-    expect(p?.hidden).toBeUndefined()
+    expect(p?.private).toBeUndefined()
+    expect(p?.assistant).toBe(true)
   })
 })
 
-describe('switcherProfiles', () => {
-  it('lists the shown normal profiles in order, never the private one', () => {
-    const profiles = [profile('fungi'), profile('spores', { hidden: true }), incognitoProfile()]
-    expect(switcherProfiles(profiles).map((p) => p.id)).toEqual(['fungi'])
-  })
-
-  it('falls back to the first normal profile when every one is hidden', () => {
-    const profiles = [profile('fungi', { hidden: true }), profile('spores', { hidden: true }), incognitoProfile()]
-    expect(switcherProfiles(profiles).map((p) => p.id)).toEqual(['fungi'])
+describe('normalProfiles', () => {
+  it('lists every normal profile in order, private ones included, never Incognito', () => {
+    const profiles = [profile('fungi'), profile('spores', { private: true, assistant: false }), incognitoProfile()]
+    expect(normalProfiles(profiles).map((p) => p.id)).toEqual(['fungi', 'spores'])
   })
 })
 
-describe('canHideProfile', () => {
-  it('refuses to hide the last visible profile', () => {
-    const profiles = [profile('fungi'), incognitoProfile()]
-    expect(canHideProfile(profiles, 'fungi')).toBe(false)
+describe('partitionFor', () => {
+  it('names a persistent partition for a normal profile and an in-memory one while it is private', () => {
+    expect(partitionFor(profile(DEFAULT_PROFILE_ID))).toBe('persist:web-default')
+    expect(partitionFor(profile(DEFAULT_PROFILE_ID, { private: true }))).toBe('web-default')
+    expect(partitionFor(profile('fungi'))).toBe('persist:web_fungi')
+    expect(partitionFor(profile('fungi', { private: true }))).toBe('web_fungi')
+    expect(partitionFor(incognitoProfile())).toBe('web-incognito')
+    expect(partitionFor({ id: INCOGNITO_PROFILE_ID })).toBe('web-incognito')
   })
 
-  it('allows hiding while another profile stays visible', () => {
-    const profiles = [profile('fungi'), profile('spores'), incognitoProfile()]
-    expect(canHideProfile(profiles, 'fungi')).toBe(true)
-  })
-
-  it('is irrelevant for an already-hidden profile', () => {
-    const profiles = [profile('fungi'), profile('spores', { hidden: true }), incognitoProfile()]
-    expect(canHideProfile(profiles, 'spores')).toBe(true)
+  it('lists both partitions a profile can run in, once each', () => {
+    expect(profilePartitions('fungi')).toEqual(['persist:web_fungi', 'web_fungi'])
+    expect(profilePartitions(INCOGNITO_PROFILE_ID)).toEqual(['web-incognito'])
   })
 })
 

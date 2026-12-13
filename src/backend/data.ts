@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { DatasetKey, DatasetMutationOptions, DatasetRecord, DatasetTransactionOperation, DatasetWhere, PluginBackendApi, PluginBackendOperationContext } from '@valley/plugin-sdk'
-import { canDeleteProfile, canHideProfile, INCOGNITO_PROFILE_ID, newProfileId, normalizeProfile, normalizeProfileAdblock, normalizeSavedFolder, normalizeSavedPage, profileSettingsPatchSchema, reconcileProfiles, type SavedFolder, type WebProfile } from '../profiles'
+import { canDeleteProfile, INCOGNITO_PROFILE_ID, newProfileId, normalizeProfile, normalizeProfileAdblock, normalizeSavedFolder, normalizeSavedPage, profileSettingsPatchSchema, reconcileProfiles, type SavedFolder, type WebProfile } from '../profiles'
 
 type Owner = Pick<PluginBackendOperationContext['api'], 'data' | 'rpc'>
 const revision = z.number().int().nonnegative()
@@ -9,7 +9,7 @@ const page = z.object({ url: z.string().min(1).max(8192), title: z.string().max(
 const savedPage = page.extend({ folderId: id.optional() }).strict()
 const visit = page.extend({ id: id.optional() }).strict()
 const folder = z.object({ id, name: z.string().trim().min(1).max(500), parentId: id.optional() }).strict()
-const profile = z.object({ id, name: z.string().min(1).max(500), createdAt: z.number().nonnegative(), private: z.boolean().optional(), icon: z.string().max(128).optional(), hidden: z.boolean().optional(), adblockEnabled: z.boolean(), adblockRules: z.string().max(65536), adblockFrequency: z.number().int().min(0).max(3650) }).strict()
+const profile = z.object({ id, name: z.string().min(1).max(500), createdAt: z.number().nonnegative(), private: z.boolean().optional(), assistant: z.boolean(), icon: z.string().max(128).optional(), adblockEnabled: z.boolean(), adblockRules: z.string().max(65536), adblockFrequency: z.number().int().min(0).max(3650) }).strict()
 const expected = z.object({ profiles: revision, adblock: revision }).strict()
 const dataSchemas = {
   'profiles.list': z.object({}).strict(),
@@ -75,17 +75,19 @@ export function createDataOwner(api: Owner, guard: () => void = () => {}, sessio
   const replace = async (raw: unknown) => {
     const input = parsed(dataSchemas['profiles.set'], raw), current = await snapshot()
     if (current.revisions.profiles !== input.expected.profiles || current.revisions.adblock !== input.expected.adblock) conflict()
-    if (new Set(input.profiles.map(value => value.id)).size !== input.profiles.length || input.profiles.filter(value => value.private).length !== 1 || !input.profiles.some(value => value.id === INCOGNITO_PROFILE_ID && value.private) || !input.profiles.some(value => !value.private && !value.hidden)) refused('INVALID_INPUT', 'Profiles must retain one private profile and at least one visible normal profile')
-    const oldPrivate = current.profiles.find(value => value.private)!, nextPrivate = input.profiles.find(value => value.private)!
-    if (['id', 'name', 'createdAt', 'icon', 'hidden'].some(key => JSON.stringify(oldPrivate[key as keyof WebProfile]) !== JSON.stringify(nextPrivate[key as keyof WebProfile]))) refused('ACTION_UNAVAILABLE', 'Private profile identity cannot change')
+    if (new Set(input.profiles.map(value => value.id)).size !== input.profiles.length || !input.profiles.some(value => value.id === INCOGNITO_PROFILE_ID) || !input.profiles.some(value => value.id !== INCOGNITO_PROFILE_ID)) refused('INVALID_INPUT', 'Profiles must retain the Incognito profile and at least one normal profile')
+    const oldIncognito = current.profiles.find(value => value.id === INCOGNITO_PROFILE_ID)!, nextIncognito = input.profiles.find(value => value.id === INCOGNITO_PROFILE_ID)!
+    if (['name', 'createdAt', 'icon', 'private', 'assistant'].some(key => JSON.stringify(oldIncognito[key as keyof WebProfile]) !== JSON.stringify(nextIncognito[key as keyof WebProfile]))) refused('ACTION_UNAVAILABLE', 'Private profile identity cannot change')
     const removed = current.profiles.filter(value => !input.profiles.some(next => next.id === value.id)).map(value => value.id)
     if (removed.some(value => !canDeleteProfile(current.profiles, value))) refused('ACTION_UNAVAILABLE', 'The private or last normal profile cannot be removed')
-    const normal = input.profiles.filter(value => !value.private).map(({ id, name, createdAt, icon, hidden }) => ({ id, name, createdAt, icon: icon ?? null, hidden: hidden ?? null }))
+    // A profile turning private keeps no Timeline: its stored visits go in the same transaction.
+    const privatized = input.profiles.filter(value => value.private && value.id !== INCOGNITO_PROFILE_ID && current.profiles.some(previous => previous.id === value.id && !previous.private)).map(value => value.id)
+    const normal = input.profiles.filter(value => value.id !== INCOGNITO_PROFILE_ID).map(({ id, name, createdAt, icon, private: isPrivate, assistant }) => ({ id, name, createdAt, icon: icon ?? null, private: isPrivate === true, assistant }))
     const blocker = input.profiles.map(({ id: profileId, adblockEnabled, adblockRules, adblockFrequency }) => ({ profileId, adblockEnabled, adblockRules, adblockFrequency }))
     const entries: Array<{ dataset: string; key: string[]; next: DatasetRecord[]; previous: { rows: DatasetRecord[]; revision: number } }> = [{ dataset: 'profiles', key: ['id'], next: normal, previous: current.records.profiles }, { dataset: 'profile_adblock', key: ['profileId'], next: blocker, previous: current.records.adblock }]
-    for (const dataset of removed.length ? ['visits', 'saved_pages', 'saved_folders'] : []) {
-      const previous = await rows(dataset)
-      entries.push({ dataset, key: dataset === 'saved_pages' ? ['profileId', 'kind', 'url'] : ['id'], next: previous.rows.filter(row => !removed.includes(String(row.profileId))), previous })
+    for (const dataset of removed.length ? ['visits', 'saved_pages', 'saved_folders'] : privatized.length ? ['visits'] : []) {
+      const previous = await rows(dataset), dropped = dataset === 'visits' ? [...removed, ...privatized] : removed
+      entries.push({ dataset, key: dataset === 'saved_pages' ? ['profileId', 'kind', 'url'] : ['id'], next: previous.rows.filter(row => !dropped.includes(String(row.profileId))), previous })
     }
     if (entries.every(entry => JSON.stringify(entry.previous.rows) === JSON.stringify(entry.next))) return { profiles: input.profiles, revisions: current.revisions, browserCleanupDeferred: [] }
     const result = await transact(entries.flatMap(entry => [
@@ -93,7 +95,7 @@ export function createDataOwner(api: Owner, guard: () => void = () => {}, sessio
       { dataset: entry.dataset, operation: 'upsert' as const, values: entry.next }
     ]), { expected: entries.map(entry => ({ dataset: entry.dataset, revision: entry.previous.revision })) })
     if (session) known = { profiles: input.profiles, revisions: { profiles: result.revision, adblock: result.revision } }
-    api.rpc.emit('data.changed', { domains: ['profiles', ...(removed.length ? ['saved', 'history'] : [])] })
+    api.rpc.emit('data.changed', { domains: ['profiles', ...(removed.length ? ['saved', 'history'] : privatized.length ? ['history'] : [])] })
     return { profiles: input.profiles, revisions: { profiles: result.revision, adblock: result.revision }, browserCleanupDeferred: removed }
   }
   const profileFor = async (profileId: string) => {
@@ -113,9 +115,9 @@ export function createDataOwner(api: Owner, guard: () => void = () => {}, sessio
     return { pages, folders, revision: Math.max(pages.revision, folders.revision) }
   }
   const savedList = async (input: { profileId: string; kind: string }) => {
-    const { selected } = await profileFor(input.profileId)
+    await profileFor(input.profileId)
     const current = await savedRows(input.profileId, input.kind)
-    if (selected.private) return { pages: [], folders: [], revision: current.revision }
+    if (input.profileId === INCOGNITO_PROFILE_ID) return { pages: [], folders: [], revision: current.revision }
     const byPosition = (a: DatasetRecord, b: DatasetRecord) => Number(a.position) - Number(b.position)
     const folders = current.folders.rows.sort(byPosition).map(normalizeSavedFolder).filter((value): value is SavedFolder => value !== null)
     const known = new Set(folders.map(value => value.id))
@@ -124,8 +126,8 @@ export function createDataOwner(api: Owner, guard: () => void = () => {}, sessio
     return { pages, folders: folders.map(value => value.parentId && !known.has(value.parentId) ? { id: value.id, name: value.name } : value), revision: current.revision }
   }
   const replaceSaved = async (input: z.infer<typeof dataSchemas['saved.set']>) => {
-    const { current, selected } = await profileFor(input.profileId)
-    if (selected.private) refused('ACTION_UNAVAILABLE', 'Private profile data is session-only')
+    const { current } = await profileFor(input.profileId)
+    if (input.profileId === INCOGNITO_PROFILE_ID) refused('ACTION_UNAVAILABLE', 'Private profile data is session-only')
     if (new Set(input.pages.map(value => value.url)).size !== input.pages.length) refused('INVALID_INPUT', 'Saved page URLs must be unique')
     const existing = await savedRows(input.profileId, input.kind)
     if (existing.revision !== input.expectedRevision) conflict()
@@ -185,11 +187,10 @@ export function createDataOwner(api: Owner, guard: () => void = () => {}, sessio
   return {
     'profiles.list': async (raw: unknown) => { parsed(dataSchemas['profiles.list'], raw); return list() },
     'profiles.set': replace,
-    'profiles.create': async (raw: unknown) => { const input = parsed(dataSchemas['profiles.create'], raw), current = await list(); return replace({ expected: input.expected, profiles: [...current.profiles, { id: newProfileId(), name: input.name, createdAt: Date.now(), ...normalizeProfileAdblock({}) }] }) },
+    'profiles.create': async (raw: unknown) => { const input = parsed(dataSchemas['profiles.create'], raw), current = await list(); return replace({ expected: input.expected, profiles: [...current.profiles, { id: newProfileId(), name: input.name, createdAt: Date.now(), assistant: true, ...normalizeProfileAdblock({}) }] }) },
     'profiles.patch': async (raw: unknown) => {
       const input = parsed(dataSchemas['profiles.patch'], raw), { current, selected } = await profileFor(input.id)
-      if (selected.private && ['name', 'icon', 'hidden'].some(key => Object.hasOwn(input.patch, key))) refused('ACTION_UNAVAILABLE', 'Private profile identity cannot change')
-      if (input.patch.hidden && !canHideProfile(current.profiles, input.id)) refused('ACTION_UNAVAILABLE', 'The last visible profile cannot be hidden')
+      if (selected.id === INCOGNITO_PROFILE_ID && ['name', 'icon', 'private', 'assistant'].some(key => Object.hasOwn(input.patch, key))) refused('ACTION_UNAVAILABLE', 'Private profile identity cannot change')
       return replace({ expected: input.expected, profiles: current.profiles.map(value => value.id === input.id ? { ...value, ...input.patch } : value) })
     },
     'profiles.delete': async (raw: unknown) => { const input = parsed(dataSchemas['profiles.delete'], raw), current = await list(); if (!current.profiles.some(value => value.id === input.id)) refused('TARGET_NOT_FOUND', 'Browser profile is unavailable'); if (!canDeleteProfile(current.profiles, input.id)) refused('ACTION_UNAVAILABLE', 'Profile cannot be deleted'); return replace({ expected: input.expected, profiles: current.profiles.filter(value => value.id !== input.id) }) },

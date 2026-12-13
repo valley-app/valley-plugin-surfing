@@ -2,10 +2,10 @@ import { METADATA_PANEL_SEGMENT_V1, provideBookmarkSurface, type PluginCommand, 
 import { z } from 'zod'
 import { surfingCommandResult } from './commandResults'
 import { api, React } from './runtime'
-import type { WebStore } from './store'
-import { canDeleteProfile, canHideProfile, INCOGNITO_PROFILE_ID, profileSettingsPatchSchema } from './profiles'
-import { EyeglassesIcon, StarIcon } from './icons'
-import { faviconFor, subscribeFavicons } from './favicons'
+import type { WebPageMetadata, WebStore } from './store'
+import { formatHistoryTimestamp, canDeleteProfile, INCOGNITO_PROFILE_ID, isIncognito, profileSettingsPatchSchema } from './profiles'
+import { EyeglassesIcon, GlobeIcon, StarIcon } from './icons'
+import { faviconFor, faviconUrl, subscribeFavicons } from './favicons'
 import { uiText } from './localization'
 import type { InteropValueSchema } from '@valley/plugin-sdk'
 import { readSurfingFileBookmark, subscribeSurfingFileBookmarks, updateSurfingFileBookmark, type SurfingFileBookmarkState } from './workspaceDetails'
@@ -71,7 +71,7 @@ function inspectProfile(store: WebStore, subject?: PluginInspectionSubject): Plu
   return [
     { id: 'profileId', label: uiText('surfing.surface.profile'), value: profile.id, readOnly: true },
     { id: 'private', label: uiText('surfing.surface.private'), value: profile.private === true, readOnly: true },
-    { id: 'hidden', label: uiText('surfing.surface.hidden'), value: String(profile.hidden === true), readOnly: true }
+    { id: 'assistant', label: uiText('surfing.surface.assistant'), value: profile.assistant, readOnly: true }
   ]
 }
 
@@ -92,16 +92,44 @@ function inspectWebsite(store: WebStore, subject?: PluginInspectionSubject): Plu
   if (!tab) throw new Error(uiText('surfing.error.closedTab'))
   const metadata = tab.metadata ?? {}
   const security = uiText(`details.connection.${tab.connection?.status ?? 'unavailable'}`)
+  const optional = (id: string, key: string, value: string | undefined): PluginProperty[] => value ? [{ id, label: uiText(`surfing.surface.${key}`), value, readOnly: true }] : []
   return [
+    { id: 'icon', label: uiText('surfing.surface.icon'), value: faviconUrl(tab.url, metadata) ?? '', readOnly: true },
     { id: 'title', label: uiText('surfing.surface.title'), value: tab.title, readOnly: true },
+    ...optional('description', 'description', metadata.description),
+    ...optional('siteName', 'siteName', metadata.siteName),
     { id: 'url', label: uiText('surfing.surface.url'), value: tab.url, readOnly: true },
+    ...optional('canonical', 'canonical', metadata.canonical !== tab.url ? metadata.canonical : undefined),
     { id: 'security', label: uiText('surfing.surface.security'), value: security, readOnly: true },
-    ...(metadata.icon ? [
-      { id: 'icon', label: uiText('surfing.surface.icon'), value: metadata.icon, readOnly: true },
-      { id: 'iconUrl', label: uiText('surfing.surface.websiteIcon'), value: metadata.icon, readOnly: true }
-    ] : []),
-    ...(metadata.language ? [{ id: 'language', label: uiText('surfing.surface.language'), value: metadata.language, readOnly: true }] : [])
+    ...optional('type', 'type', metadata.type),
+    ...optional('section', 'section', metadata.section),
+    ...optional('keywords', 'keywords', metadata.keywords),
+    ...optional('author', 'author', metadata.author),
+    ...optional('publisher', 'publisher', metadata.publisher),
+    ...optional('published', 'published', formatMetaDate(metadata.published)),
+    ...optional('modified', 'modified', formatMetaDate(metadata.modified)),
+    ...optional('language', 'language', metadata.language),
+    ...optional('iconUrl', 'websiteIcon', metadata.icon),
+    ...optional('image', 'image', metadata.image)
   ]
+}
+
+function formatMetaDate(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const { dateFormat, timeFormat } = api.getState()
+  const formatted = formatHistoryTimestamp(date.getTime(), dateFormat, timeFormat)
+  return /T\d/.test(value) ? formatted : formatted.split(' · ')[0]
+}
+
+/** The site icon as Surfing already rasterized it for the tab, or a globe tile while none can be shown. */
+function WebsiteIcon({ url, metadata }: { url: string; metadata?: WebPageMetadata }): React.ReactElement {
+  const icon = React.useSyncExternalStore(subscribeFavicons, () => faviconFor(api, url, metadata))
+  const [failed, setFailed] = React.useState<string>()
+  React.useEffect(() => setFailed(undefined), [icon])
+  if (!icon || failed === icon) return <span className="web-metadata-icon web-metadata-icon--placeholder" role="img" aria-label={uiText('surfing.surface.noIcon')}><GlobeIcon /></span>
+  return <span className="web-metadata-icon"><img src={icon} alt="" onError={() => setFailed(icon)} /></span>
 }
 
 function Properties({ store, subject, kind }: { store: WebStore; subject?: PluginInspectionSubject; kind: 'profile' | 'website' }): React.ReactElement {
@@ -113,7 +141,10 @@ function Properties({ store, subject, kind }: { store: WebStore; subject?: Plugi
   }, [snapshot, store, subject, kind])
   const readOnlyValue = (field: PluginProperty): React.ReactNode => {
     const value = String(field.value ?? '')
-    if (kind === 'website' && field.id === 'icon') return <span className="web-metadata-icon"><img src={value} alt="" referrerPolicy="no-referrer" /></span>
+    if (kind === 'website' && field.id === 'icon') {
+      const tab = websiteTarget(store, subject)?.tab
+      return tab ? <WebsiteIcon url={tab.url} metadata={tab.metadata} /> : null
+    }
     if (typeof field.value === 'boolean') return api.ui.t(field.value ? 'common.yes' : 'common.no')
     return value
   }
@@ -176,7 +207,7 @@ export function registerSurfingSurfaces(pluginApi: ValleyPluginApi, store: WebSt
           await store.toggleFavorite(profile.id, { url: tab.url, title: tab.title, ts: Date.now() })
         }
       }] : []
-      const readingAction = tab?.url && !profile.private ? [{
+      const readingAction = tab?.url && !isIncognito(profile) ? [{
         id: 'reading-list',
         label: uiText('surfing.readingList.add'),
         icon: <EyeglassesIcon />,
@@ -216,14 +247,13 @@ export function registerSurfingSurfaces(pluginApi: ValleyPluginApi, store: WebSt
   offs.push(register({ id: 'read-profile-settings', label: 'Surfing: Read profile and ad-block settings', labelKey: 'surfing.command.readProfileSettings', sideEffect: 'read', paletteSafe: false, input: profileInput,
     run: async ({ profileId }) => { await ready; await store.flushProfiles(); return { profile: profileFor(store, profileId), revision: await profileRevision(store, profileId) } } }))
   offs.push(register({ id: 'patch-profile-settings', label: 'Surfing: Update profile and ad-block settings', labelKey: 'surfing.command.patchProfileSettings', sideEffect: 'write', paletteSafe: false,
-    input: { schema: schema({ profileId: { type: 'string', minLength: 1, maxLength: 256 }, expectedRevision: { type: 'string', pattern: '^[a-f0-9]{64}$' }, patch: { ...schema({ name: { type: 'string', minLength: 1, maxLength: 500 }, icon: { type: 'string', maxLength: 128 }, hidden: { type: 'boolean' }, adblockEnabled: { type: 'boolean' }, adblockRules: { type: 'string', maxLength: 65536 }, adblockFrequency: { type: 'integer', minimum: 0, maximum: 3650 } }), minProperties: 1 } }, ['profileId', 'expectedRevision', 'patch']), parse: raw => patchRequest.parse(raw) },
+    input: { schema: schema({ profileId: { type: 'string', minLength: 1, maxLength: 256 }, expectedRevision: { type: 'string', pattern: '^[a-f0-9]{64}$' }, patch: { ...schema({ name: { type: 'string', minLength: 1, maxLength: 500 }, icon: { type: 'string', maxLength: 128 }, private: { type: 'boolean' }, assistant: { type: 'boolean' }, adblockEnabled: { type: 'boolean' }, adblockRules: { type: 'string', maxLength: 65536 }, adblockFrequency: { type: 'integer', minimum: 0, maximum: 3650 } }), minProperties: 1 } }, ['profileId', 'expectedRevision', 'patch']), parse: raw => patchRequest.parse(raw) },
     preview: input => input, revision: ({ profileId }) => profileRevision(store, profileId),
     run: async ({ profileId, expectedRevision, patch }) => {
       await ready
       if (expectedRevision !== await profileRevision(store, profileId)) throw refused('REVISION_CONFLICT', uiText('surfing.error.profileChanged'))
       const profile = profileFor(store, profileId)
-      if (profile.private && ['name', 'icon', 'hidden'].some(key => Object.hasOwn(patch, key))) throw refused('ACTION_UNAVAILABLE', uiText('surfing.error.incognito'))
-      if (patch.hidden === true && !canHideProfile(store.getSnapshot().profiles, profileId)) throw refused('ACTION_UNAVAILABLE', uiText('surfing.error.lastProfile'))
+      if (isIncognito(profile) && ['name', 'icon', 'private', 'assistant'].some(key => Object.hasOwn(patch, key))) throw refused('ACTION_UNAVAILABLE', uiText('surfing.error.incognito'))
       await store.patchProfileSettings(profileId, patch)
       return { value: { profile: profileFor(store, profileId), revision: await profileRevision(store, profileId) }, revert: null }
     } }))

@@ -1,6 +1,7 @@
 import { React } from './runtime'
 import type { ReactElement, ReactNode } from 'react'
 import { uiText } from './localization'
+import { surfingIconSvg, useSurfingIcons } from './profileIcons'
 
 /**
  * Inline SVG glyphs drawn with the host's React. Plugins cannot bundle
@@ -162,70 +163,6 @@ export const ChevronLeftIcon = (p: IconProps): ReactElement => (
   </Svg>
 )
 
-const GLYPHS: Record<string, (p: IconProps) => ReactElement> = {
-  person: (p) => (
-    <Svg {...p}>
-      <circle cx="12" cy="8" r="3.4" />
-      <path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5" />
-    </Svg>
-  ),
-  home: (p) => (
-    <Svg {...p}>
-      <path d="M4 11l8-7 8 7" />
-      <path d="M6.5 9.8V20h11V9.8" />
-    </Svg>
-  ),
-  work: (p) => (
-    <Svg {...p}>
-      <rect x="3" y="7.5" width="18" height="12" rx="2" />
-      <path d="M9 7.5v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
-      <path d="M3 12.5h18" />
-    </Svg>
-  ),
-  school: (p) => (
-    <Svg {...p}>
-      <path d="M12 4 2 9l10 5 10-5-10-5Z" />
-      <path d="M6 11.5V17c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5" />
-    </Svg>
-  ),
-  globe: (p) => (
-    <Svg {...p}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18" />
-      <path d="M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" />
-    </Svg>
-  ),
-  star: (p) => (
-    <Svg {...p}>
-      <path d="m12 3.5 2.7 5.5 6 .9-4.35 4.2 1.05 6L12 17.3l-5.4 2.8 1.05-6L3.3 9.9l6-.9L12 3.5Z" />
-    </Svg>
-  ),
-  shield: (p) => (
-    <Svg {...p}>
-      <path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3Z" />
-    </Svg>
-  ),
-  flask: (p) => (
-    <Svg {...p}>
-      <path d="M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3" />
-      <path d="M9 3h6" />
-      <path d="M7.2 14h9.6" />
-    </Svg>
-  ),
-  cart: (p) => (
-    <Svg {...p}>
-      <circle cx="9.5" cy="19.5" r="1.5" />
-      <circle cx="17" cy="19.5" r="1.5" />
-      <path d="M2.5 4h2.6l2.4 11h11l2-7.5H6" />
-    </Svg>
-  ),
-  heart: (p) => (
-    <Svg {...p}>
-      <path d="M12 20.5s-7.5-4.6-7.5-9.7a4.3 4.3 0 0 1 7.5-2.8 4.3 4.3 0 0 1 7.5 2.8c0 5.1-7.5 9.7-7.5 9.7Z" />
-    </Svg>
-  )
-}
-
 /**
  * The pickable profile marks, built per call so the labels follow the app
  * language. A profile with no icon falls back to the first letter of its name.
@@ -245,14 +182,34 @@ export function profileGlyphs(): { id: string; label: string }[] {
   ]
 }
 
-/** A profile's chosen glyph; unknown/empty ids render nothing (letter fallback). */
-export const ProfileGlyph = ({ id, className }: { id?: string; className?: string }): ReactElement | null => {
-  const Glyph = id ? GLYPHS[id] : undefined
-  return Glyph ? <Glyph className={className} /> : null
+/** The label of a pickable icon: the built-in glyph's name, else the file name with spaces. */
+export function profileIconLabel(id: string): string {
+  return profileGlyphs().find((glyph) => glyph.id === id)?.label ?? id.replace(/[-_]/g, ' ')
 }
 
-/** The square mark that stands for a profile: its glyph, else its first letter. */
-export const ProfileMark = ({
+/** A profile's icon from the realm icon folder (built-in artwork when its file is missing or invalid);
+ *  unknown/empty ids render nothing (letter fallback). Hook-free, so menus can draw it. */
+export const ProfileGlyph = ({ id, className }: { id?: string; className?: string }): ReactElement | null => {
+  const svg = id ? surfingIconSvg(id) : undefined
+  return svg
+    ? React.createElement('svg', {
+        className,
+        width: '1em',
+        height: '1em',
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+        dangerouslySetInnerHTML: { __html: svg }
+      })
+    : null
+}
+
+/** The square mark for a menu row: its glyph, else its first letter. Hook-free. */
+export const MenuProfileMark = ({
   icon,
   name,
   className = 'web-profile-mark'
@@ -262,6 +219,12 @@ export const ProfileMark = ({
   className?: string
 }): ReactElement => (
   <span className={className}>
-    {icon && GLYPHS[icon] ? <ProfileGlyph id={icon} /> : (name?.trim()[0] ?? '?').toUpperCase()}
+    {icon && surfingIconSvg(icon) ? <ProfileGlyph id={icon} /> : (name?.trim()[0] ?? '?').toUpperCase()}
   </span>
 )
+
+/** The square mark that stands for a profile, redrawn when the icon folder changes. */
+export const ProfileMark = (props: { icon?: string; name?: string; className?: string }): ReactElement => {
+  useSurfingIcons()
+  return <MenuProfileMark {...props} />
+}

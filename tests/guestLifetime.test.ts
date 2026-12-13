@@ -240,7 +240,7 @@ describe('browser guest ownership', () => {
     replace(research)
     inventory.resolve({ ok: true, data: { guests: [{ guestId: OLD_GUEST, url: URL, title: 'Old' }] } })
 
-    expect(await listing).toEqual({ ok: true, data: { tabs: [{ instanceId: TAB, url: URL, title: 'Replacement' }] } })
+    expect(await listing).toEqual({ ok: true, data: { tabs: [{ instanceId: TAB, url: URL, title: 'Replacement', profileId: research, profile: 'Research' }] } })
     await store.browserNavigate(TAB, 'https://next.example.test')
     expect(navigate).toHaveBeenCalledTimes(1)
     expect(navigate).toHaveBeenCalledWith(NEW_GUEST, 'https://next.example.test')

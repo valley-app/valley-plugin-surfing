@@ -69,6 +69,30 @@ describe('owned background browser data', () => {
     await expect(call('profiles.delete', { id: 'default', expected: initial.revisions })).rejects.toThrow('cannot be deleted')
   })
 
+  it('turns a profile private: its Timeline goes in the same write, favorites stay, and it records no new visits', async () => {
+    const { call, api, emit } = fixture(), page = { url: 'https://forest.example', title: 'Forest', ts: 1 }
+    const created = await call('profiles.create', { name: 'Research', expected: (await call('profiles.list', {})).revisions })
+    const id = created.profiles.find(value => value.name === 'Research')!.id
+    expect(created.profiles.find(value => value.id === id)).toMatchObject({ assistant: true })
+    expect(created.profiles.find(value => value.id === id)!.private).toBeFalsy()
+    const saved = await call<PagesSnapshot>('saved.list', { profileId: id, kind: 'favorite' })
+    await call('saved.set', { profileId: id, kind: 'favorite', pages: [page], expectedRevision: saved.revision })
+    await call('history.append', { profileId: id, page, id: 'visit-1' })
+    await call('history.append', { profileId: 'default', page, id: 'visit-2' })
+    const current = await call('profiles.list', {})
+    emit.mockClear()
+    const privateNow = await call('profiles.set', { profiles: current.profiles.map(value => value.id === id ? { ...value, private: true } : value), expected: current.revisions })
+    expect(privateNow.profiles.find(value => value.id === id)).toMatchObject({ private: true, assistant: true })
+    expect(emit).toHaveBeenCalledWith('data.changed', { domains: ['profiles', 'history'] })
+    expect((await api.data.dataset('visits').query({})).rows.map(row => row.id)).toEqual(['visit-2'])
+    expect(await call('history.append', { profileId: id, page, id: 'visit-3' })).toEqual({ recorded: false })
+    expect((await call<PagesSnapshot>('history.list', { profileId: id })).pages).toEqual([])
+    expect((await call<PagesSnapshot>('saved.list', { profileId: id, kind: 'favorite' })).pages).toEqual([page])
+    const patched = await call('profiles.patch', { id, patch: { private: false, assistant: false }, expected: privateNow.revisions })
+    expect(patched.profiles.find(value => value.id === id)).toMatchObject({ assistant: false })
+    expect(patched.profiles.find(value => value.id === id)!.private).toBeFalsy()
+  })
+
   it('refuses invalid, protected and missing targets as not-applied before any mutation', async () => {
     const { call, api, emit } = fixture(), initial = await call('profiles.list', {}), page = { url: 'https://forest.example', title: 'Forest', ts: 1 }
     await call('history.append', { profileId: 'default', page, id: 'visit-1' })
@@ -76,9 +100,12 @@ describe('owned background browser data', () => {
     await expect(call('profiles.delete', { id: 'missing', expected: initial.revisions })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
     await expect(call('profiles.delete', { id: 'default', expected: initial.revisions })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
     await expect(call('profiles.delete', { id: 'incognito', expected: initial.revisions })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
-    await expect(call('profiles.set', { profiles: initial.profiles.map(value => ({ ...value, private: true })), expected: initial.revisions })).rejects.toMatchObject(refused('INVALID_INPUT'))
+    await expect(call('profiles.set', { profiles: initial.profiles.filter(value => value.id !== 'incognito'), expected: initial.revisions })).rejects.toMatchObject(refused('INVALID_INPUT'))
+    await expect(call('profiles.set', { profiles: initial.profiles.map(value => value.id === 'incognito' ? { ...value, assistant: true } : value), expected: initial.revisions })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
     await expect(call('profiles.create', { name: '   ', expected: initial.revisions })).rejects.toMatchObject(refused('INVALID_INPUT'))
-    await expect(call('profiles.patch', { id: 'default', patch: { hidden: true }, expected: initial.revisions })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+    await expect(call('profiles.patch', { id: 'incognito', patch: { assistant: true }, expected: initial.revisions })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+    await expect(call('profiles.patch', { id: 'incognito', patch: { private: false }, expected: initial.revisions })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+    await expect(call('profiles.patch', { id: 'default', patch: { hidden: true }, expected: initial.revisions })).rejects.toMatchObject(refused('INVALID_INPUT'))
     await expect(call('saved.set', { profileId: 'incognito', kind: 'favorite', pages: [], expectedRevision: 0 })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
     await expect(call('saved.set', { profileId: 'default', kind: 'favorite', pages: [page, page], expectedRevision: 0 })).rejects.toMatchObject(refused('INVALID_INPUT'))
     await expect(call('saved.list', { profileId: 'missing', kind: 'favorite' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))

@@ -60,8 +60,8 @@ describe('web plugin', () => {
       const subject = { pluginId: 'surfing', surface: 'main_workspace' as const, view: { profileId: INCOGNITO_PROFILE_ID } }
       const { container } = render(React.createElement(React.Fragment, null, segment.render({ relPath: '', kind: 'unsupported', subject })))
       expect(await screen.findByText(INCOGNITO_PROFILE_ID, { selector: 'dd' })).toHaveClass('props-info-value')
-      expect(screen.getByText('false')).toBeTruthy()
-      expect([...container.querySelectorAll('.props-info-key')].map((element) => element.textContent)).toEqual(['Profile', 'Private', 'Hidden'])
+      expect([...container.querySelectorAll('.props-info-key')].map((element) => element.textContent)).toEqual(['Profile', 'Private', 'Agent'])
+      expect([...container.querySelectorAll('.props-info-value')].map((element) => element.textContent)).toEqual([INCOGNITO_PROFILE_ID, 'common.yes', 'common.no'])
       expect(container.querySelectorAll('.props-info-row')).toHaveLength(3)
       expect(container.querySelector('input, button, select')).not.toBeInTheDocument()
     } finally { cleanup(); dispose() }
@@ -263,7 +263,9 @@ describe('web plugin', () => {
         siteName: 'Example site',
         icon: 'https://example.com/favicon.ico',
         canonical: 'https://example.com/canonical',
-        language: 'en-CH'
+        language: 'en-CH',
+        keywords: 'notes, examples',
+        published: '2024-03-05'
       }
     })
     const subject = {
@@ -281,10 +283,10 @@ describe('web plugin', () => {
     expect(await segments[1].inspect!({ relPath: '', kind: 'unsupported', subject })).toEqual([
       expect.objectContaining({ id: 'profileId', value: 'default', readOnly: true }),
       expect.objectContaining({ id: 'private', value: false, readOnly: true }),
-      expect.objectContaining({ id: 'hidden', value: 'false', readOnly: true })
+      expect.objectContaining({ id: 'assistant', value: true, readOnly: true })
     ])
     expect((await segments[0].inspect!({ relPath: '', kind: 'unsupported', subject })).map((field) => field.id)).toEqual([
-      'title', 'url', 'security', 'icon', 'iconUrl', 'language'
+      'icon', 'title', 'description', 'siteName', 'url', 'canonical', 'security', 'keywords', 'published', 'language', 'iconUrl', 'image'
     ])
     const websiteFields = await segments[0].inspect!({ relPath: '', kind: 'unsupported', subject })
     expect(websiteFields.every((field) => field.readOnly === true)).toBe(true)
@@ -295,7 +297,12 @@ describe('web plugin', () => {
     expect(screen.getByText('Unavailable')).toBeTruthy()
     expect(screen.getByText('https://example.com/favicon.ico')).toBeTruthy()
     expect(screen.getByText('en-CH')).toBeTruthy()
-    expect(container.querySelector('.web-metadata-icon img')).toHaveAttribute('src', 'https://example.com/favicon.ico')
+    expect(screen.getByText('A useful example page.')).toBeTruthy()
+    expect(screen.getByText('Example site')).toBeTruthy()
+    expect(screen.getByText('notes, examples')).toBeTruthy()
+    expect(websiteFields.find((field) => field.id === 'published')?.value).toMatch(/2024/)
+    expect(container.querySelector('.props-info-row .web-metadata-icon')).toBeTruthy()
+    expect(container.querySelector('.web-metadata-icon--placeholder')).toHaveAttribute('aria-label', 'No website icon')
     expect(container.querySelector('input, button, select')).not.toBeInTheDocument()
     cleanup()
     dispose()
@@ -554,12 +561,11 @@ describe('web plugin', () => {
       expect(read.ok).toBe(true)
       if (!read.ok) throw new Error(read.error.message)
       const revision = (read.value as { revision: string }).revision
-      const patch = { name: 'Canopy', icon: 'leaf', hidden: false, adblockEnabled: false, adblockRules: 'https://example.test/rules.txt', adblockFrequency: 14 }
+      const patch = { name: 'Canopy', icon: 'leaf', assistant: false, adblockEnabled: false, adblockRules: 'https://example.test/rules.txt', adblockFrequency: 14 }
       const updated = await api.commands.executeOwn('patch-profile-settings', { profileId: 'default', expectedRevision: revision, patch })
-      const { hidden: _hidden, ...storedPatch } = patch
-      expect(updated, JSON.stringify(updated)).toMatchObject({ ok: true, value: { profile: storedPatch } })
-      expect(getStore()!.getSnapshot().profiles.find(profile => profile.id === 'default')).toMatchObject(storedPatch)
-      expect(getStore()!.getSnapshot().profiles.find(profile => profile.id === 'default')!.hidden).not.toBe(true)
+      expect(updated, JSON.stringify(updated)).toMatchObject({ ok: true, value: { profile: patch } })
+      expect(getStore()!.getSnapshot().profiles.find(profile => profile.id === 'default')).toMatchObject(patch)
+      expect(getStore()!.getSnapshot().profiles.find(profile => profile.id === 'default')!.private).not.toBe(true)
       expect(await api.commands.executeOwn('patch-profile-settings', { profileId: 'default', expectedRevision: revision, patch: { name: 'Stale' } })).toMatchObject({ ok: false, error: { message: expect.stringContaining('profile changed') } })
       expect(getStore()!.getSnapshot().profiles.find(profile => profile.id === 'default')!.name).toBe('Canopy')
       expect(await api.commands.executeOwn('patch-profile-settings', { profileId: 'default', expectedRevision: revision, patch: { adblockFrequency: -1 } })).toMatchObject({ ok: false })
@@ -952,10 +958,13 @@ describe('toUrl (address-bar normalization)', () => {
 })
 
 describe('profiles (pure helpers)', () => {
-  it('partitionFor isolates each profile (and the default)', () => {
-    expect(partitionFor('default')).toBe('persist:web-default')
-    expect(partitionFor('p-abc')).toBe('persist:web_p-abc')
-    expect(partitionFor('a')).not.toBe(partitionFor('b'))
+  it('partitionFor isolates each profile (and the default) and keeps a private profile in memory', () => {
+    expect(partitionFor({ id: 'default' })).toBe('persist:web-default')
+    expect(partitionFor({ id: 'p-abc' })).toBe('persist:web_p-abc')
+    expect(partitionFor({ id: 'a' })).not.toBe(partitionFor({ id: 'b' }))
+    expect(partitionFor({ id: 'default', private: true })).toBe('web-default')
+    expect(partitionFor({ id: 'p-abc', private: true })).toBe('web_p-abc')
+    expect(partitionFor({ id: INCOGNITO_PROFILE_ID, private: true })).toBe('web-incognito')
   })
 
   it('searchUrl encodes per engine and falls back to google', () => {
@@ -1008,7 +1017,7 @@ describe('web store (profiles + active)', () => {
     expect(driverCalls).toContainEqual(expect.objectContaining({
       driver: 'browser',
       method: 'clearData',
-      payload: { partition: partitionFor(id) }
+      payload: { partition: partitionFor({ id }) }
     }))
   })
 
@@ -1903,6 +1912,131 @@ describe('plain click opens in the same tab, Mod or middle click in a new tab', 
     expect(openMainTab).toHaveBeenCalledTimes(1)
     expect(openMainTab.mock.calls[0][0]).toEqual({ instanceId: expect.any(String), title: 'https://history.example/' })
     cleanup()
+    dispose()
+  })
+})
+
+describe('per-profile Private and Assistant', () => {
+  afterEach(() => { cleanup() })
+
+  it('runs a private profile in memory with no Timeline and a fixed tab title, keeping its favorites', async () => {
+    const { api, datasets } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    vi.spyOn(api.drivers.browser, 'bindPartition').mockResolvedValue({ ok: true })
+    const clear = vi.spyOn(api.drivers.browser, 'clearData').mockResolvedValue({ ok: true })
+    const dispose = register(api)
+    await tick()
+    const store = getStore()!
+    const fungi = store.addProfile('Fungi')
+    await store.flushProfiles()
+    store.setActiveProfile(fungi)
+    await store.toggleFavorite(fungi, { url: 'https://fav.example/', title: 'Fav', ts: 1 })
+    const tab = store.openTab('', fungi)
+    expect(store.guestTarget(tab)?.partition).toBe(`persist:web_${fungi}`)
+    store.reportUrl(tab, 'https://before.example/')
+    await waitFor(() => expect(store.getSnapshot().history).toHaveLength(1))
+    await api.backend.call('data.history.append', { profileId: fungi, page: { url: 'https://stored.example/', title: 'Stored', ts: 1 }, id: 'stored-visit' })
+    expect((datasets.get('surfing.visits') ?? []).filter((row) => row.profileId === fungi).length).toBeGreaterThan(0)
+    clear.mockClear()
+
+    await store.patchProfileSettings(fungi, { private: true })
+    expect(clear).toHaveBeenCalledWith(`persist:web_${fungi}`)
+    expect(store.guestTarget(tab)?.partition).toBe(`web_${fungi}`)
+    expect(store.getSnapshot().history).toEqual([])
+    expect((datasets.get('surfing.visits') ?? []).filter((row) => row.profileId === fungi)).toEqual([])
+    store.reportUrl(tab, 'https://after.example/')
+    await tick()
+    expect(store.getSnapshot().history).toEqual([])
+    expect(await store.readHistory(fungi)).toEqual([])
+    expect((datasets.get('surfing.visits') ?? []).filter((row) => row.profileId === fungi)).toEqual([])
+    expect(store.getSnapshot().favorites.map((page) => page.url)).toEqual(['https://fav.example/'])
+    store.setTitle(tab, 'Secret search')
+    expect(api.workspace.setMainTabTitle).toHaveBeenLastCalledWith('Private tab', tab)
+    render(React.createElement((api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls.find(([id]) => id === 'surfing.panel')![1]))
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
+    expect(document.body.textContent).toContain('Private tabs keep nothing')
+
+    clear.mockClear()
+    act(() => { store.closeTab(tab) })
+    await waitFor(() => expect(clear).toHaveBeenCalledWith(`web_${fungi}`))
+    expect(clear).not.toHaveBeenCalledWith(`persist:web_${fungi}`)
+    dispose()
+  })
+
+  it('hides a profile with Assistant off from the assistant and refuses its tabs by name', async () => {
+    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const dispose = register(api)
+    await tick()
+    const store = getStore()!
+    const work = store.addProfile('Work')
+    await store.flushProfiles()
+    const shared = store.openTab('https://shared.example/', 'default')
+    const closed = store.openTab('https://work.example/', work)
+    const incognito = store.openTab('https://private.example/', INCOGNITO_PROFILE_ID)
+    const guests = [shared, closed, incognito].map((tab, index) => {
+      const guestId = `bf52c51e-0a38-4e22-91d1-6b763ef41d4${index}`
+      store.bindGuest(tab).onReady({ type: 'ready', guestId, url: store.getTab(tab)!.url, audible: false })
+      return { guestId, url: store.getTab(tab)!.url, title: '' }
+    })
+    vi.spyOn(api.drivers.browser, 'list').mockResolvedValue({ ok: true, data: { guests } })
+    await store.patchProfileSettings(work, { assistant: false })
+
+    expect(store.assistantProfiles().map((profile) => profile.id)).toEqual(['default'])
+    const listed = await api.commands.executeOwn('browser-list-tabs')
+    expect(listed).toMatchObject({ ok: true, value: { tabs: [expect.objectContaining({ instanceId: shared, profileId: 'default', profile: 'Default' })] } })
+    expect((listed as { value: { tabs: unknown[] } }).value.tabs).toHaveLength(1)
+    expect(await api.commands.executeOwn('browser-list-profiles')).toMatchObject({ ok: true, value: { profiles: [{ id: 'default', name: 'Default', private: false }] } })
+
+    const refusal = await store.browserReadText(closed)
+    expect(refusal).toMatchObject({ ok: false, code: 'ACTION_UNAVAILABLE' })
+    expect(refusal.error).toContain('“Work”')
+    expect(refusal.error).toContain('Settings → Surfing → Profiles → Work')
+    expect(await api.commands.executeOwn('browser-switch-tab', { instanceId: closed })).toMatchObject({ ok: false })
+    expect(await api.commands.executeOwn('browser-open-tab', { url: 'https://work.example/next', profile: 'Work' })).toMatchObject({ ok: false })
+    expect(Object.values(store.getSnapshot().tabs).filter((tab) => tab.profileId === work)).toHaveLength(1)
+    expect(await api.commands.executeOwn('browser-open-tab', { url: 'https://x.example/', profile: INCOGNITO_PROFILE_ID })).toMatchObject({ ok: false })
+    expect(await api.commands.executeOwn('browser-open-tab', { url: 'https://x.example/', profile: 'Nowhere' })).toMatchObject({ ok: false })
+    dispose()
+  })
+
+  it('hides the sidebar Assistant list while the shown profile has Assistant off, falling back to Favorites', async () => {
+    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const dispose = register(api)
+    await tick()
+    const store = getStore()!
+    render(React.createElement((api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls.find(([id]) => id === 'surfing.panel')![1]))
+    fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
+    expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-pressed', 'true')
+    await act(async () => { await store.patchProfileSettings('default', { assistant: false }) })
+    expect(screen.queryByRole('button', { name: 'Agent' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Favorites' })).toHaveAttribute('aria-pressed', 'true')
+    await act(async () => { await store.patchProfileSettings('default', { assistant: true }) })
+    expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-pressed', 'false')
+    dispose()
+  })
+
+  it('opens assistant tabs in the named profile, else the active one when allowed, else the first allowed', async () => {
+    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const dispose = register(api)
+    await tick()
+    const store = getStore()!
+    const work = store.addProfile('Work')
+    await store.flushProfiles()
+    const profileOf = (result: unknown) => store.getTab((result as { value: { instanceId: string } }).value.instanceId)?.profileId
+
+    const named = await api.commands.executeOwn('browser-open-tab', { url: 'https://a.example/', profile: 'work' })
+    expect(named).toMatchObject({ ok: true, value: { profileId: work, profile: 'Work' } })
+    expect(profileOf(named)).toBe(work)
+    expect(profileOf(await api.commands.executeOwn('browser-open-tab', { url: 'https://b.example/', profile: work }))).toBe(work)
+
+    store.setActiveProfile(work)
+    expect(profileOf(await api.commands.executeOwn('browser-open-tab', { url: 'https://c.example/' }))).toBe(work)
+    await store.patchProfileSettings(work, { assistant: false })
+    expect(profileOf(await api.commands.executeOwn('browser-open-tab', { url: 'https://d.example/' }))).toBe('default')
+    await store.patchProfileSettings('default', { assistant: false })
+    const none = await api.commands.executeOwn('browser-open-tab', { url: 'https://e.example/' })
+    expect(none).toMatchObject({ ok: false })
+    expect(JSON.stringify(none)).toContain('No browser profile allows the agent')
+    expect(() => store.openAgentTab('https://f.example/')).toThrow('No browser profile allows the agent')
     dispose()
   })
 })

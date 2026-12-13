@@ -2,15 +2,18 @@ import { React, api } from './runtime'
 import type { FC } from 'react'
 import { getStore } from './store'
 import { useWeb } from './hooks'
-import { canDeleteProfile, canHideProfile, type SearchEngineId, type WebProfile } from './profiles'
+import { canDeleteProfile, isIncognito, type SearchEngineId, type WebProfile } from './profiles'
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  FolderOpenIcon,
   IncognitoIcon,
-  profileGlyphs,
+  MenuProfileMark,
+  profileIconLabel,
   ProfileGlyph,
   ProfileMark
 } from './icons'
+import { refreshSurfingIcons, SURFING_ICON_FOLDER, surfingIconError, surfingIconIds } from './profileIcons'
 import { uiText } from './localization'
 
 const Button: typeof api.ui.settings.Button = (props) => React.createElement(api.ui.settings.Button, props)
@@ -154,7 +157,7 @@ const ProfileAdblockSettings: FC<{ profile: WebProfile }> = ({ profile }) => {
         </div>
       </Row>
 
-      <Row className="web-adblock-frequency-row" title={uiText('auto.c47910540e86')} description={uiText('auto.7e3785a04a80')}>
+      <Row title={uiText('auto.c47910540e86')} description={uiText('auto.7e3785a04a80')}>
         <div className="web-adblock-frequency">
         <RangeField
           value={profile.adblockFrequency}
@@ -172,12 +175,15 @@ const ProfileAdblockSettings: FC<{ profile: WebProfile }> = ({ profile }) => {
   )
 }
 
-/** The profile's mark, clicked to pick a different glyph from the shared menu. */
+/** The profile's mark, clicked to pick a different glyph from the shared menu. The menu
+ *  lists the icon folder (built-in and added SVG files), read again each time it opens. */
 const IconPicker: FC<{ profile: WebProfile; large?: boolean; onChange: (icon: string) => void }> = ({ profile, large, onChange }) => {
   const ref = React.useRef<HTMLButtonElement>(null)
-  const open = (): void => {
+  const open = async (): Promise<void> => {
     const anchor = ref.current
     if (!anchor) return
+    await refreshSurfingIcons()
+    const error = surfingIconError()
     void api.ui.openMenu(
       [
         {
@@ -187,17 +193,25 @@ const IconPicker: FC<{ profile: WebProfile; large?: boolean; onChange: (icon: st
           label: uiText('auto.ee14050617b7'),
           type: 'radio',
           checked: !profile.icon,
-          icon: <ProfileMark name={profile.name} className="web-profile-mark web-profile-mark--plain" />,
+          icon: <MenuProfileMark name={profile.name} className="web-profile-mark web-profile-mark--plain" />,
           onSelect: () => onChange('')
         },
-        ...profileGlyphs().map((g) => ({
-          id: g.id,
-          label: g.label,
+        ...surfingIconIds().map((id) => ({
+          id: `icon:${id}`,
+          label: profileIconLabel(id),
           type: 'radio' as const,
-          checked: profile.icon === g.id,
-          icon: <ProfileGlyph id={g.id} />,
-          onSelect: () => onChange(g.id)
-        }))
+          checked: profile.icon === id,
+          icon: <ProfileGlyph id={id} />,
+          onSelect: () => onChange(id)
+        })),
+        { type: 'separator' as const },
+        {
+          id: 'icon-folder',
+          label: uiText('surfing.profile.iconFolder'),
+          icon: <FolderOpenIcon />,
+          onSelect: () => api.files.revealInFinder(SURFING_ICON_FOLDER)
+        },
+        ...(error ? [{ id: 'icon-error', label: `${uiText('surfing.profile.iconReadError')}: ${error}`, enabled: false }] : [])
       ],
       { anchor, align: 'start' }
     )
@@ -209,7 +223,7 @@ const IconPicker: FC<{ profile: WebProfile; large?: boolean; onChange: (icon: st
       title={uiText('auto.f1247003fc00')}
       aria-label={uiText('auto.f1247003fc00')}
       aria-haspopup="menu"
-      onClick={open}
+      onClick={() => void open()}
     >
       <ProfileMark icon={profile.icon} name={profile.name} className="web-profile-mark--plain" />
     </button>
@@ -220,7 +234,7 @@ const IconPicker: FC<{ profile: WebProfile; large?: boolean; onChange: (icon: st
  *  private profile, its own chosen glyph (or letter) for every other. */
 const ProfileWell: FC<{ profile: WebProfile; large?: boolean }> = ({ profile, large }) => (
   <span className={`settings-list-glyph${large ? ' settings-list-glyph--lg' : ''}`}>
-    {profile.private ? (
+    {isIncognito(profile) ? (
       <IncognitoIcon />
     ) : (
       <ProfileMark icon={profile.icon} name={profile.name} className="web-profile-mark--plain" />
@@ -335,7 +349,7 @@ const ProfilesSection: FC = () => {
   }
 
   // Incognito is pinned last: it is permanent chrome, not one of the user's own.
-  const listed = [...snap.profiles.filter((p) => !p.private), ...snap.profiles.filter((p) => p.private)]
+  const listed = [...snap.profiles.filter((p) => !isIncognito(p)), ...snap.profiles.filter(isIncognito)]
 
   return (
     <section className="settings-section web-settings settings-listpage">
@@ -389,13 +403,13 @@ const ProfileRow: FC<{ profile: WebProfile; stats: ProfileStats | undefined; onO
       {/* What this session is currently holding — the one line that tells two
           same-named profiles apart at a glance. */}
       <span className="settings-list-sub">
-        {profile.private
+        {isIncognito(profile)
           ? uiText('auto.29423e2bbd96')
           : uiText('auto.b277d38a332a', { p0: stats?.favorites ?? 0, p1: stats?.reading ?? 0, p2: stats?.history ?? 0 })}
       </span>
     </span>
-    {profile.private && <span className="web-profile-badge">{"private"}</span>}
-    {profile.hidden && !profile.private && <span className="web-profile-badge">{"hidden"}</span>}
+    {profile.private && <span className="web-profile-badge">{uiText('surfing.profile.privateBadge')}</span>}
+    {profile.assistant && <span className="web-profile-badge">{uiText('surfing.profile.agentBadge')}</span>}
     <ChevronRightIcon className="settings-list-chevron" />
   </div>
 )
@@ -411,13 +425,28 @@ const ProfileDetail: FC<{
   const store = getStore()
   const { Row, Toggle } = api.ui.settings
   const deletable = canDeleteProfile(snap.profiles, profile.id)
+  const incognito = isIncognito(profile)
+  // Turning Private on clears the profile's durable session and Timeline, so it asks first; off needs no question.
+  const setPrivate = (value: boolean): void => {
+    if (!value) return store?.setProfilePrivate(profile.id, false)
+    void api.ui
+      .confirm({
+        title: uiText('surfing.profile.privateConfirmTitle', { p0: profile.name }),
+        message: uiText('surfing.profile.privateConfirmMessage'),
+        actions: [
+          { label: uiText('auto.77dfd2135f4d'), value: 'cancel', variant: 'ghost' },
+          { label: uiText('surfing.profile.privateConfirm'), value: 'private', variant: 'danger' }
+        ]
+      })
+      .then((choice) => { if (choice === 'private') store?.setProfilePrivate(profile.id, true) })
+  }
 
   return (
     <section className="settings-section web-settings">
       <CrumbBand current={profile.name} onBack={onBack} />
 
       <div className="web-detail-identity">
-        {profile.private ? (
+        {incognito ? (
           <ProfileWell profile={profile} large />
         ) : (
           <IconPicker profile={profile} large onChange={(icon) => store?.setProfileIcon(profile.id, icon)} />
@@ -425,14 +454,14 @@ const ProfileDetail: FC<{
         <div className="settings-list-meta">
           <span className="settings-list-name">{profile.name}</span>
           <span className="settings-list-sub">
-            {profile.private
+            {incognito
               ? uiText('auto.5eef7d318756')
               : uiText('auto.bfe3b7674b5f')}
           </span>
         </div>
       </div>
 
-      {!profile.private && (
+      {!incognito && (
         <Row title={uiText('auto.77574766df8d')}>
           <DraftTextField
             value={profile.name}
@@ -442,20 +471,29 @@ const ProfileDetail: FC<{
         </Row>
       )}
 
-      {!profile.private && (
-        <Row title={uiText('auto.2e5ec502b910')} description={!profile.hidden && !canHideProfile(snap.profiles, profile.id) ? uiText('auto.1688150cafb0') : undefined}>
+      {!incognito && (
+        <Row title={uiText('surfing.profile.private')} description={uiText('surfing.profile.privateDescription')}>
           <Toggle
-            checked={!profile.hidden}
-            disabled={!profile.hidden && !canHideProfile(snap.profiles, profile.id)}
-            onChange={(v) => store?.setProfileHidden(profile.id, !v)}
-            label={uiText('auto.2e5ec502b910')}
+            checked={profile.private === true}
+            onChange={setPrivate}
+            label={uiText('surfing.profile.private')}
+          />
+        </Row>
+      )}
+
+      {!incognito && (
+        <Row title={uiText('surfing.profile.assistant')} description={uiText('surfing.profile.assistantDescription')}>
+          <Toggle
+            checked={profile.assistant}
+            onChange={(v) => store?.setProfileAssistant(profile.id, v)}
+            label={uiText('surfing.profile.assistant')}
           />
         </Row>
       )}
 
       <ProfileAdblockSettings profile={profile} />
 
-      {!profile.private && (
+      {!incognito && (
         <Row className="web-profile-stats-row" title={uiText('auto.7f3842d0a2fe')} description={uiText('auto.133bf7c7c6e3')}>
           <div className="web-profile-stats" aria-label={uiText('auto.7f3842d0a2fe')}>
             <span><strong>{stats?.favorites ?? 0}</strong><span>{uiText('auto.07b3e447db02')}</span></span>
@@ -465,10 +503,12 @@ const ProfileDetail: FC<{
         </Row>
       )}
 
-      {!profile.private && <div className="settings-row-actions web-profile-actions">
-        <Button variant="danger" onClick={() => void store?.clearBrowserData(profile.id)}>{uiText('auto.41c8cf8a5b5b')}</Button>
-      </div>}
-      {!profile.private && (
+      {!incognito && (
+        <Row title={uiText('auto.41c8cf8a5b5b')} description={uiText('surfing.profile.clearDescription')}>
+          <Button variant="danger" onClick={() => void store?.clearBrowserData(profile.id)}>{uiText('surfing.profile.clear')}</Button>
+        </Row>
+      )}
+      {!incognito && (
         <Row
           className="web-profile-delete-row"
           title={uiText('auto.7035d2d95fb4')}

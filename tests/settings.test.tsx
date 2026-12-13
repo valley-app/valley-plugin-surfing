@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import * as React from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentType } from 'react'
 import { createMockValleyApi } from './mock'
 import { register } from '../src/index'
 import { getStore } from '../src/store'
-import { DEFAULT_ADBLOCK_RULES, DEFAULT_PROFILE_ID } from '../src/profiles'
+import { DEFAULT_ADBLOCK_RULES, DEFAULT_PROFILE_ID, INCOGNITO_PROFILE_ID } from '../src/profiles'
 import { METADATA_PANEL_SEGMENT_V1 } from '@valley/plugin-sdk'
 
 afterEach(cleanup)
@@ -15,7 +15,7 @@ afterEach(cleanup)
  * `loadConfig` settled first — it lands asynchronously and would otherwise
  * overwrite whatever the test set up before its first assertion.
  */
-async function renderSection(section: string): Promise<() => void> {
+async function renderSection(section: string): Promise<(() => void) & { mock: ReturnType<typeof createMockValleyApi> }> {
   const mock = createMockValleyApi({ manifest: { id: 'surfing', drivers: ['browser', 'notes'] } })
   const dispose = register(mock.api)
   const call = (mock.api.registerView as unknown as {
@@ -26,13 +26,13 @@ async function renderSection(section: string): Promise<() => void> {
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
   render(React.createElement(call![1], { section }))
-  return dispose
+  return Object.assign(dispose, { mock })
 }
 
 const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.settings-list-row')]
 
 describe('Surfing Settings → Profiles', () => {
-  it('keeps Profile Properties read-only and limited to Profile, Private, and Hidden', async () => {
+  it('keeps Profile Properties read-only and limited to Profile, Private, and Assistant', async () => {
     const mock = createMockValleyApi({ manifest: { id: 'surfing', drivers: ['browser', 'notes'] } })
     const dispose = register(mock.api)
     try {
@@ -43,7 +43,7 @@ describe('Surfing Settings → Profiles', () => {
       const subject = { pluginId: 'surfing', surface: 'main_workspace' as const, view: { profileId } }
       const properties = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)
         .find((provider) => provider.extension.id === 'surfing.profileProperties')!.extension
-      expect((await properties.inspect!({ relPath: '', kind: 'unsupported', subject })).map((field) => field.id)).toEqual(['profileId', 'private', 'hidden'])
+      expect((await properties.inspect!({ relPath: '', kind: 'unsupported', subject })).map((field) => field.id)).toEqual(['profileId', 'private', 'assistant'])
       render(<>{properties.render({ relPath: '', kind: 'unsupported', subject })}</>)
       await screen.findByText(profileId, { selector: 'dd' })
       expect(document.querySelectorAll('.props-info-row')).toHaveLength(3)
@@ -79,7 +79,7 @@ describe('Surfing Settings → Profiles', () => {
     expect(screen.queryByRole('textbox', { name: 'Profile name' })).toBeNull()
     expect(screen.queryByLabelText('Profile name')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Clear web viewer data/ })).toBeNull()
+    expect(screen.queryByText('Clear web viewer data')).toBeNull()
     expect(document.body.textContent).not.toContain('web-incognito')
     dispose()
   })
@@ -96,11 +96,65 @@ describe('Surfing Settings → Profiles', () => {
     fireEvent.change(field, { target: { value: 'Personal' } })
     fireEvent.blur(field)
     expect(getStore()!.getSnapshot().profiles[0].name).toBe('Personal')
-    expect(screen.getByRole('switch', { name: 'Show in the switcher' })).toBeDisabled()
-    expect(screen.getByText(/last visible profile cannot be switched off/)).toBeTruthy()
-    act(() => { getStore()!.addProfile('Fungi') })
-    await waitFor(() => expect(screen.queryByText(/last visible profile cannot be switched off/)).toBeNull())
-    expect(screen.getByRole('switch', { name: 'Show in the switcher' })).not.toBeDisabled()
+    expect(screen.queryByRole('switch', { name: 'Show in the switcher' })).toBeNull()
+    dispose()
+  })
+
+  it('offers Private and Assistant on a normal profile and neither on Incognito', async () => {
+    const dispose = await renderSection('profiles')
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    fireEvent.click(rows()[0])
+    expect(screen.getByRole('switch', { name: 'Private' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Agent' })).toBeChecked()
+    expect(screen.getByText(/like Incognito/)).toBeTruthy()
+    expect(screen.getByText(/Let the agent open, read and use/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Agent' }))
+    await waitFor(() => expect(getStore()!.getSnapshot().profiles[0].assistant).toBe(false))
+    expect(screen.getByRole('switch', { name: 'Agent' })).not.toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Profiles' }))
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    fireEvent.click(rows()[1])
+    expect(screen.queryByRole('switch', { name: 'Private' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Agent' })).toBeNull()
+    dispose()
+  })
+
+  it('asks before turning Private on, then tags the profile private in the list; off needs no question', async () => {
+    const dispose = await renderSection('profiles')
+    const confirm = vi.mocked(dispose.mock.api.ui.confirm)
+    const store = getStore()!
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    const badges = (row: Element) => [...row.querySelectorAll('.web-profile-badge')].map((badge) => badge.textContent)
+    expect(badges(rows()[0])).toEqual(['agent'])
+    expect(badges(rows()[1])).toEqual(['private'])
+    fireEvent.click(rows()[0])
+
+    confirm.mockResolvedValueOnce('cancel')
+    fireEvent.click(screen.getByRole('switch', { name: 'Private' }))
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(confirm.mock.lastCall![0]).toMatchObject({
+      title: 'Make “Default” private?',
+      message: expect.stringContaining('favorites and reading list stay'),
+      actions: [expect.objectContaining({ label: 'Cancel', value: 'cancel' }), expect.objectContaining({ label: 'Turn on', value: 'private' })]
+    })
+    await act(async () => { await Promise.resolve() })
+    expect(store.getSnapshot().profiles[0].private).toBeUndefined()
+
+    confirm.mockResolvedValueOnce('private')
+    fireEvent.click(screen.getByRole('switch', { name: 'Private' }))
+    await waitFor(() => expect(store.getSnapshot().profiles[0].private).toBe(true))
+    expect(screen.getByRole('switch', { name: 'Private' })).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Profiles' }))
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(badges(rows()[0])).toEqual(['private', 'agent'])
+    expect(within(rows()[0]).getByText(/favorites/)).toBeTruthy()
+
+    fireEvent.click(rows()[0])
+    fireEvent.click(screen.getByRole('switch', { name: 'Private' }))
+    await waitFor(() => expect(store.getSnapshot().profiles[0].private).toBeUndefined())
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(store.getSnapshot().profiles.find((profile) => profile.id === INCOGNITO_PROFILE_ID)).toMatchObject({ private: true, assistant: false })
     dispose()
   })
 

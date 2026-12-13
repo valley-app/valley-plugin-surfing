@@ -1,10 +1,11 @@
 import { createWorkflowAdapter } from './workflow'
 import { z } from 'zod'
 import type { PluginBackendApi } from '@valley/plugin-sdk'
-import { DEFAULT_ADBLOCK_RULES, normalizeProfileAdblock, partitionFor } from '../profiles'
+import { DEFAULT_ADBLOCK_RULES, normalizeProfileAdblock, profilePartitions } from '../profiles'
 import { registerArchiveReader } from './archives'
 import { registerFetch } from './fetch'
 import { registerDataOwner } from './data'
+import { registerProfileIcons } from './icons'
 import { KERNEL_ENGINES, createFilterKernel, engineCacheDirectory, nextTurn, readEngine, writeEngine, type EngineManifest, type ListStamp } from './filterKernel'
 
 const profileSchema = z.object({ partition: z.string().max(256), enabled: z.boolean(), rules: z.string().max(64 * 1024), frequencyDays: z.number().int().min(0).max(3650) }).strict()
@@ -54,7 +55,7 @@ export function createFilters(api: PluginBackendApi) {
         if (disposed || revision !== configurationRevision) return
         for (const row of page.rows) {
           const settings = normalizeProfileAdblock(row)
-          if (typeof row.profileId === 'string') next.set(partitionFor(row.profileId), { partition: partitionFor(row.profileId), enabled: settings.adblockEnabled, rules: settings.adblockRules, frequencyDays: settings.adblockFrequency })
+          if (typeof row.profileId === 'string') for (const partition of profilePartitions(row.profileId)) next.set(partition, { partition, enabled: settings.adblockEnabled, rules: settings.adblockRules, frequencyDays: settings.adblockFrequency })
         }
         cursor = page.cursor
       } while (cursor)
@@ -204,7 +205,7 @@ export function createFilters(api: PluginBackendApi) {
     }
   }
   const configure = async (raw: unknown): Promise<void> => {
-    const input = z.object({ profiles: z.array(profileSchema).max(1000) }).strict().parse(raw)
+    const input = z.object({ profiles: z.array(profileSchema).max(2000) }).strict().parse(raw)
     if (disposed) return
     configurationRevision++
     profiles.clear()
@@ -236,5 +237,6 @@ export function register(api: PluginBackendApi): () => void {
   const offArchives = registerArchiveReader(api)
   const offFetch = registerFetch({ ...api, rpc: { ...api.rpc, handleOperation: workflow.operation } })
   const offData = registerDataOwner({ ...api, rpc: { ...api.rpc, handleOperation: workflow.operation } })
-  return () => { workflow.dispose(); offData(); offFetch(); offArchives(); offFilters() }
+  const offIcons = registerProfileIcons(api)
+  return () => { workflow.dispose(); offIcons(); offData(); offFetch(); offArchives(); offFilters() }
 }

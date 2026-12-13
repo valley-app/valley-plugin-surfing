@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { BrowserAutomationService } from '@valley/plugin-sdk'
 import config from '../config.json'
 import { createMockValleyApi } from './mock'
 import { register } from '../src/index'
 import { initRuntime } from '../src/runtime'
 import { createStore, disposeStore, getStore, type WebStore } from '../src/store'
-import { registerWebCommands } from '../src/commands'
+import { registerWebCommands, type SurfingBrowserService } from '../src/commands'
 import { registerBrowserAgentCommands, surfingAgentTools } from '../src/agentTools'
 import { createWebFetcher, fetchCacheKey, formatFetchResult, htmlToMarkdown, responseDocument, type WebFetchPage } from '../src/webFetch'
 
@@ -181,7 +180,7 @@ describe('Surfing fetch commands and agent tool', () => {
   it('exposes browser_fetch_url through the command bus with dynamic dispatch', async () => {
     const { store, fetcher, responses, mock } = setup()
     commands(store, mock, fetcher)
-    const provider = surfingAgentTools({} as BrowserAutomationService, mock.api, fetcher)
+    const provider = surfingAgentTools({} as SurfingBrowserService, mock.api, fetcher)
     const descriptor = provider.tools.find((tool) => tool.name === 'browser_fetch_url')!
     expect(descriptor).toMatchObject({ sideEffect: 'read', commandDispatch: 'dynamic' })
     expect(descriptor.commandId).toBeUndefined()
@@ -196,7 +195,7 @@ describe('Surfing fetch commands and agent tool', () => {
   it('localizes the browser commands and keeps them out of agent discovery', () => {
     const { mock } = setup()
     const registered = vi.spyOn(mock.api.commands, 'register')
-    const off = registerBrowserAgentCommands(mock.api, {} as BrowserAutomationService)
+    const off = registerBrowserAgentCommands(mock.api, {} as SurfingBrowserService)
     disposers.push(off)
     const commandsById = Object.fromEntries(registered.mock.calls.map(([command]) => [command.id, command]))
     expect(commandsById['browser-fetch-url']).toBeUndefined()
@@ -228,7 +227,7 @@ describe('Surfing Assistant activity list', () => {
     const panel = (mock.api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls.find(([id]) => id === 'surfing.panel')![1]
     render(React.createElement(panel))
     act(() => { store.beginAgentActivity({ url: 'https://forest.example/moss', mode: 'fetch', title: 'forest.example' }) })
-    fireEvent.click(screen.getByLabelText('Assistant — fetching'))
+    fireEvent.click(screen.getByLabelText('Agent — fetching'))
     expect(screen.getByText('forest.example · Fetching…')).toBeTruthy()
     const done = store.getSnapshot().agentActivity[0]
     act(() => store.finishAgentActivity(done.id, { url: 'https://forest.example/moss', title: 'Moss', status: 200, contentType: 'text/html', bytes: 2048, durationMs: 180, mode: 'fetch', cached: false, startIndex: 0, nextStartIndex: null, totalChars: 10, content: '' } satisfies WebFetchPage))
@@ -243,7 +242,7 @@ describe('Surfing Assistant activity list', () => {
     expect(openUrl).toHaveBeenCalledWith('https://forest.example/moss', 'Moss')
     vi.mocked(mock.api.ui.confirm).mockResolvedValueOnce('clear')
     fireEvent.click(screen.getByRole('button', { name: 'Clear activity' }))
-    expect(await screen.findByText('Pages the assistant fetches appear here.')).toBeTruthy()
+    expect(await screen.findByText('Pages the agent fetches appear here.')).toBeTruthy()
     expect((await mock.api.cache.keys('activity')).keys).toEqual([])
   })
 
@@ -273,7 +272,7 @@ describe('Surfing Assistant activity list', () => {
 
     const panel = (mock.api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls.filter(([id]) => id === 'surfing.panel').at(-1)![1]
     render(React.createElement(panel))
-    fireEvent.click(screen.getByLabelText('Assistant'))
+    fireEvent.click(screen.getByLabelText('Agent'))
     const groups = [...document.querySelectorAll('.web-group-toggle')]
     expect(groups.map((group) => group.textContent)).toEqual([expect.stringMatching(/^This (morning|afternoon|evening)2$/), 'Yesterday1'])
     expect(document.querySelector('[title*="forest.example"]')).toBeNull()
@@ -292,7 +291,7 @@ describe('Surfing Assistant activity list', () => {
     vi.mocked(mock.api.ui.confirm).mockResolvedValueOnce('delete')
     fireEvent.click(document.querySelectorAll('.web-group-delete')[1])
     await waitFor(() => expect(screen.queryByText('River')).toBeNull())
-    expect(vi.mocked(mock.api.ui.confirm).mock.lastCall![0]).toMatchObject({ title: 'Delete “Yesterday”?', message: 'This removes 1 fetch from the assistant\'s activity.' })
+    expect(vi.mocked(mock.api.ui.confirm).mock.lastCall![0]).toMatchObject({ title: 'Delete “Yesterday”?', message: 'This removes 1 fetch from the agent\'s activity.' })
     expect(screen.getByText('Moss')).toBeTruthy()
   })
 })

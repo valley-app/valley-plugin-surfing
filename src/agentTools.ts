@@ -5,10 +5,9 @@ import {
   type AgentToolDefinition,
   type AgentToolOutput,
   type AgentToolProvider,
-  type ValleyPluginApi,
-  type BrowserAutomationService
+  type ValleyPluginApi
 } from '@valley/plugin-sdk'
-import { driverFailure, FETCH_INPUT_SCHEMA, parseFetchInput } from './commands'
+import { driverFailure, FETCH_INPUT_SCHEMA, parseFetchInput, type SurfingBrowserService } from './commands'
 import { formatFetchResult, type WebFetcher, type WebFetchPage } from './webFetch'
 
 const schema = (properties: Record<string, unknown>, required: string[] = []) => ({
@@ -28,6 +27,7 @@ const FETCH_TOOL = 'browser_fetch_url'
 /** Canonical English palette labels; `surfing.command.<command id>` localizes them. */
 const COMMAND_LABELS: Record<string, string> = {
   browser_list_tabs: 'Surfing: List browser tabs',
+  browser_list_profiles: 'Surfing: List the browser profiles the assistant may use',
   browser_open_tab: 'Surfing: Open a URL in a new browser tab',
   browser_switch_tab: 'Surfing: Reveal a browser tab',
   browser_close_tab: 'Surfing: Close a browser tab',
@@ -48,7 +48,7 @@ const COMMAND_LABELS: Record<string, string> = {
 function fetchTool(run: AgentToolDefinition['run']): AgentToolDefinition {
   return {
     name: FETCH_TOOL,
-    description: 'Fetch a web page or text resource by URL and return its readable content as Markdown. HTML is reduced to the main article with absolute links; JSON, Markdown and plain text pass through. Runs in the background without cookies and appears live in the Surfing sidebar. Long results are paged: pass the reported startIndex to continue. Set render to true only when a page needs JavaScript to show its content; it then loads in a visible Surfing tab and may need confirmation.',
+    description: 'Fetch a web page or text resource by URL and return its readable content as Markdown. HTML is reduced to the main article with absolute links; JSON, Markdown and plain text pass through. Runs in the background without cookies or a browser profile and appears live in the Surfing sidebar; for a page that needs a login, use browser_open_tab with the profile that is signed in. Long results are paged: pass the reported startIndex to continue. Set render to true only when a page needs JavaScript to show its content; it then loads in a visible Surfing tab of a profile the assistant may use and may need confirmation.',
     parameters: schema({ ...FETCH_INPUT_SCHEMA.properties, render: { type: 'boolean', description: 'Load the page in a visible Surfing tab and read the rendered result' } }, ['url']),
     sideEffect: 'read',
     commandDispatch: 'dynamic',
@@ -62,7 +62,7 @@ function fetchInput(args: Record<string, unknown>) {
   return parseFetchInput(input)
 }
 
-function browserTools(service: BrowserAutomationService, fetcher?: WebFetcher): AgentToolProvider {
+function browserTools(service: SurfingBrowserService, fetcher?: WebFetcher): AgentToolProvider {
   const unknownTab = async (instanceId: string): Promise<string> => {
     const result = await service.list()
     const open = result.ok ? (result.data?.tabs ?? []).map((tab) => tab.instanceId) : []
@@ -98,24 +98,37 @@ function browserTools(service: BrowserAutomationService, fetcher?: WebFetcher): 
 
   return createAgentToolProvider([
     {
-      name: 'browser_list_tabs', description: 'List Surfing browser tabs and their public instance ids.',
+      name: 'browser_list_tabs', description: 'List the Surfing browser tabs the assistant may use, with their public instance ids and browser profiles. Tabs of profiles whose Agent switch is off are not listed.',
       parameters: schema({}), sideEffect: 'read', timeoutMs: 120_000,
       run: async () => {
         const result = await service.list()
         if (!result.ok) return error(result.error)
-        const tabs = result.data?.tabs ?? []
+        const tabs = (result.data?.tabs ?? []) as Array<{ instanceId: string; url: string; title: string; profile?: string }>
         return tabs.length
-          ? tabs.map((tab) => `${tab.instanceId} — ${tab.title || '(untitled)'} <${tab.url}>`).join('\n')
+          ? tabs.map((tab) => `${tab.instanceId} — ${tab.title || '(untitled)'} <${tab.url}>${tab.profile ? ` [profile: ${tab.profile}]` : ''}`).join('\n')
           : 'No browser tabs are open.'
       }
     },
     {
-      name: 'browser_open_tab', description: 'Open a URL or search query in a new Surfing tab.',
-      parameters: schema({ url: text('URL or search query') }, ['url']), sideEffect: 'write', timeoutMs: 120_000,
+      name: 'browser_list_profiles', description: 'List the Surfing browser profiles the assistant may use (id, name, private). Each profile keeps its own cookies and logins.',
+      parameters: schema({}), sideEffect: 'read', timeoutMs: 120_000,
+      run: async () => {
+        const result = await service.profiles()
+        if (!result.ok) return error(result.error)
+        const profiles = result.data?.profiles ?? []
+        return profiles.length
+          ? profiles.map((profile) => `${profile.id} — ${profile.name}${profile.private ? ' (private)' : ''}`).join('\n')
+          : 'No browser profile allows the assistant. The user can turn on Assistant for a profile in Settings → Surfing → Profiles.'
+      }
+    },
+    {
+      name: 'browser_open_tab', description: 'Open a URL or search query in a new Surfing tab. Pass profile (a name or id from browser_list_profiles) to use the profile whose login the page needs; without it the tab opens in the active profile, or the first profile the assistant may use.',
+      parameters: schema({ url: text('URL or search query'), profile: text('Browser profile name or id (optional)') }, ['url']), sideEffect: 'write', timeoutMs: 120_000,
       run: async (args) => {
-        const result = await service.open(str(args.url).trim())
+        const result = await service.open(str(args.url).trim(), args.profile === undefined ? undefined : str(args.profile))
         if (!result.ok || !result.data) return error(result.error)
-        return `Opened tab ${result.data.instanceId} at ${result.data.url}.`
+        const profile = (result.data as { profile?: string }).profile
+        return `Opened tab ${result.data.instanceId} at ${result.data.url}${profile ? ` in profile ${profile}` : ''}.`
       }
     },
     tabTool('browser_switch_tab', 'Bring a Surfing tab to the front.', (id) => tabAction(id, service.switch(id))),
@@ -202,14 +215,15 @@ function fromCli(parameters: Record<string, unknown>) {
   }
 }
 
-export function registerBrowserAgentCommands(api: ValleyPluginApi, service: BrowserAutomationService): () => void {
+export function registerBrowserAgentCommands(api: ValleyPluginApi, service: SurfingBrowserService): () => void {
   const root = api.getState().realm?.path
   let active = true, revoked = false
   const offRealm = api.subscribeState(['realm'], ({ state }) => { if (state.realm?.path !== root) revoked = true })
   const assertActive = () => { if (!active || revoked || api.getState().realm?.path !== root) throw Object.assign(new Error(uiText('surfing.error.closedTab')), { code: 'OWNER_CHANGED', outcome: 'not-applied', retryable: false }) }
   const provider = browserTools(service)
   const actions: Record<string, (input: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; data?: unknown }>> = {
-    browser_list_tabs: () => service.list(), browser_open_tab: (input) => service.open(str(input.url)),
+    browser_list_tabs: () => service.list(), browser_list_profiles: () => service.profiles(),
+    browser_open_tab: (input) => service.open(str(input.url), input.profile === undefined ? undefined : str(input.profile)),
     browser_switch_tab: (input) => service.switch(tabId(input)), browser_close_tab: (input) => service.close(tabId(input)),
     browser_snapshot: (input) => service.snapshot(tabId(input)), browser_read_page: (input) => service.readText(tabId(input)),
     browser_screenshot: (input) => service.screenshot(tabId(input)), browser_navigate: (input) => service.navigate(tabId(input), str(input.url)),
@@ -260,7 +274,7 @@ export function registerBrowserAgentCommands(api: ValleyPluginApi, service: Brow
   return () => { active = false; offRealm(); offs.forEach((off) => off()) }
 }
 
-export function surfingAgentTools(service: BrowserAutomationService, api?: ValleyPluginApi, fetcher?: WebFetcher): AgentToolProvider {
+export function surfingAgentTools(service: SurfingBrowserService, api?: ValleyPluginApi, fetcher?: WebFetcher): AgentToolProvider {
   const provider = browserTools(service, fetcher)
   if (!api) return provider
   return createAgentToolProvider(provider.tools.map((tool) => tool.name === FETCH_TOOL ? fetchTool(async (args, context) => {

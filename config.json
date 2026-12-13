@@ -52,7 +52,11 @@
       "labelKey": "plugin.surfing.section.profiles",
       "icon": "contact",
       "description": "Each profile is its own cookies, logins and timeline. Open one to rename it, give it a mark, keep it out of the sidebar switcher or clear what it has stored.",
-      "descriptionKey": "auto.51208604863c"
+      "descriptionKey": "auto.51208604863c",
+      "storage": [
+        ".valley/plugins/data/surfing/",
+        ".valley/assets/icons/surfing-icon/"
+      ]
     }
   ],
   "drivers": [
@@ -63,7 +67,7 @@
     {
       "id": "profiles",
       "store": "durable",
-      "version": 1,
+      "version": 2,
       "title": "Browser profiles",
       "primaryKey": [
         "id"
@@ -82,9 +86,13 @@
           "type": "text",
           "nullable": true
         },
-        "hidden": {
+        "private": {
           "type": "boolean",
-          "nullable": true
+          "default": false
+        },
+        "assistant": {
+          "type": "boolean",
+          "default": true
         }
       },
       "titleKey": "auto.f7370dcb640c"
@@ -291,6 +299,37 @@
           "definition": {
             "type": "text",
             "nullable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "profile-private-assistant-v2",
+      "store": "durable",
+      "fromVersion": 1,
+      "toVersion": 2,
+      "steps": [
+        {
+          "operation": "drop-column",
+          "dataset": "profiles",
+          "column": "hidden"
+        },
+        {
+          "operation": "add-column",
+          "dataset": "profiles",
+          "column": "private",
+          "definition": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "operation": "add-column",
+          "dataset": "profiles",
+          "column": "assistant",
+          "definition": {
+            "type": "boolean",
+            "default": true
           }
         }
       ]
@@ -715,12 +754,12 @@
                       "private": {
                         "type": "boolean"
                       },
+                      "assistant": {
+                        "type": "boolean"
+                      },
                       "icon": {
                         "type": "string",
                         "maxLength": 128
-                      },
-                      "hidden": {
-                        "type": "boolean"
                       },
                       "adblockEnabled": {
                         "type": "boolean"
@@ -739,6 +778,7 @@
                       "id",
                       "name",
                       "createdAt",
+                      "assistant",
                       "adblockEnabled",
                       "adblockRules",
                       "adblockFrequency"
@@ -825,12 +865,12 @@
                       "private": {
                         "type": "boolean"
                       },
+                      "assistant": {
+                        "type": "boolean"
+                      },
                       "icon": {
                         "type": "string",
                         "maxLength": 128
-                      },
-                      "hidden": {
-                        "type": "boolean"
                       },
                       "adblockEnabled": {
                         "type": "boolean"
@@ -849,6 +889,7 @@
                       "id",
                       "name",
                       "createdAt",
+                      "assistant",
                       "adblockEnabled",
                       "adblockRules",
                       "adblockFrequency"
@@ -909,12 +950,12 @@
                       "private": {
                         "type": "boolean"
                       },
+                      "assistant": {
+                        "type": "boolean"
+                      },
                       "icon": {
                         "type": "string",
                         "maxLength": 128
-                      },
-                      "hidden": {
-                        "type": "boolean"
                       },
                       "adblockEnabled": {
                         "type": "boolean"
@@ -933,6 +974,7 @@
                       "id",
                       "name",
                       "createdAt",
+                      "assistant",
                       "adblockEnabled",
                       "adblockRules",
                       "adblockFrequency"
@@ -1053,12 +1095,12 @@
                       "private": {
                         "type": "boolean"
                       },
+                      "assistant": {
+                        "type": "boolean"
+                      },
                       "icon": {
                         "type": "string",
                         "maxLength": 128
-                      },
-                      "hidden": {
-                        "type": "boolean"
                       },
                       "adblockEnabled": {
                         "type": "boolean"
@@ -1077,6 +1119,7 @@
                       "id",
                       "name",
                       "createdAt",
+                      "assistant",
                       "adblockEnabled",
                       "adblockRules",
                       "adblockFrequency"
@@ -1158,7 +1201,10 @@
                       "type": "string",
                       "maxLength": 128
                     },
-                    "hidden": {
+                    "private": {
+                      "type": "boolean"
+                    },
+                    "assistant": {
                       "type": "boolean"
                     },
                     "adblockEnabled": {
@@ -1228,12 +1274,12 @@
                       "private": {
                         "type": "boolean"
                       },
+                      "assistant": {
+                        "type": "boolean"
+                      },
                       "icon": {
                         "type": "string",
                         "maxLength": 128
-                      },
-                      "hidden": {
-                        "type": "boolean"
                       },
                       "adblockEnabled": {
                         "type": "boolean"
@@ -1252,6 +1298,7 @@
                       "id",
                       "name",
                       "createdAt",
+                      "assistant",
                       "adblockEnabled",
                       "adblockRules",
                       "adblockFrequency"
@@ -1372,12 +1419,12 @@
                       "private": {
                         "type": "boolean"
                       },
+                      "assistant": {
+                        "type": "boolean"
+                      },
                       "icon": {
                         "type": "string",
                         "maxLength": 128
-                      },
-                      "hidden": {
-                        "type": "boolean"
                       },
                       "adblockEnabled": {
                         "type": "boolean"
@@ -1396,6 +1443,7 @@
                       "id",
                       "name",
                       "createdAt",
+                      "assistant",
                       "adblockEnabled",
                       "adblockRules",
                       "adblockFrequency"
@@ -2361,12 +2409,12 @@
                               "private": {
                                 "type": "boolean"
                               },
+                              "assistant": {
+                                "type": "boolean"
+                              },
                               "icon": {
                                 "type": "string",
                                 "maxLength": 128
-                              },
-                              "hidden": {
-                                "type": "boolean"
                               },
                               "adblockEnabled": {
                                 "type": "boolean"
@@ -2385,6 +2433,7 @@
                               "id",
                               "name",
                               "createdAt",
+                              "assistant",
                               "adblockEnabled",
                               "adblockRules",
                               "adblockFrequency"
@@ -2466,12 +2515,12 @@
                           "private": {
                             "type": "boolean"
                           },
+                          "assistant": {
+                            "type": "boolean"
+                          },
                           "icon": {
                             "type": "string",
                             "maxLength": 128
-                          },
-                          "hidden": {
-                            "type": "boolean"
                           },
                           "adblockEnabled": {
                             "type": "boolean"
@@ -2490,6 +2539,7 @@
                           "id",
                           "name",
                           "createdAt",
+                          "assistant",
                           "adblockEnabled",
                           "adblockRules",
                           "adblockFrequency"
@@ -2864,7 +2914,8 @@
     "storage": {
       "realm": true,
       "metadata": [
-        "plugins/data/surfing"
+        "plugins/data/surfing",
+        "assets/icons/surfing-icon"
       ]
     },
     "largeData": true,

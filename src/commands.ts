@@ -1,8 +1,10 @@
 import { createUiText, uiText } from './localization'
 import { surfingCommandResult } from './commandResults'
-import type { BrowserAutomationService, BrowserActionResult, PluginCommand, ValleyPluginApi } from '@valley/plugin-sdk'
+import type { BrowserAutomationService, BrowserActionResult, BrowserTabResult, PluginCommand, ValleyPluginApi } from '@valley/plugin-sdk'
+import type { DriverResult } from '@valley/plugin-sdk/types'
 import type { TextDocumentRead } from '@valley/plugin-sdk/types'
 import type { WebStore } from './store'
+import { INCOGNITO_PROFILE_ID } from './profiles'
 import { FETCH_MAX_CHARS, formatFetchResult, htmlToMarkdown, type WebFetcher, type WebFetchInput, type WebFetchPage } from './webFetch'
 
 interface ClipInput {
@@ -31,25 +33,49 @@ const refused = (code: string, message: string): Error => Object.assign(new Erro
 
 export const driverFailure = (result: { error?: string; code?: unknown; outcome?: unknown }, fallback: string): Error => Object.assign(new Error(result.error || fallback), result.outcome === 'not-applied' ? { code: result.code, outcome: 'not-applied', retryable: false } : {})
 
+/** The assistant's browser service: `open` takes an optional profile (id or name) and `profiles` lists the profiles it may use. */
+export interface SurfingBrowserService extends BrowserAutomationService {
+  open(url: string, profile?: string): Promise<BrowserTabResult>
+  profiles(): Promise<DriverResult & { data?: { profiles: Array<{ id: string; name: string; private: boolean }> } }>
+}
+
+/**
+ * The browser automation service. The assistant's copy (`assistant`, the default) only reaches profiles
+ * whose Assistant switch is on and never Incognito; the user's own ⌘P commands use an unrestricted copy.
+ */
 export function createBrowserAutomationService(
   api: ValleyPluginApi,
-  store: WebStore
-): BrowserAutomationService {
+  store: WebStore,
+  assistant = true
+): SurfingBrowserService {
+  const refusal = (error: unknown) => ({ ok: false, error: error instanceof Error ? error.message : String(error), code: (error as { code?: string } | null)?.code ?? 'ACTION_UNAVAILABLE', outcome: 'not-applied' as const })
+  const reachable = (instanceId: string): BrowserActionResult | null => {
+    const tab = store.getTab(instanceId)
+    if (!tab || assistant && tab.profileId === INCOGNITO_PROFILE_ID) return unavailableTab(instanceId)
+    if (assistant && !store.assistantMay(tab.profileId)) return refusal(new Error(uiText('surfing.error.assistantOff', { p0: store.getSnapshot().profiles.find((profile) => profile.id === tab.profileId)?.name ?? tab.profileId })))
+    return null
+  }
   return {
     list: () => store.listBrowserTabs(),
-    open: async (url) => {
-      const instanceId = store.openTab(url)
+    open: async (url, profile) => {
+      let profileId: string
+      try { profileId = assistant ? store.assistantProfile(profile).id : store.getSnapshot().activeProfileId } catch (error) { return refusal(error) }
+      const instanceId = store.openTab(url, profileId)
       api.workspace.openMainTab({ instanceId, title: url.trim() || uiText('auto.6f23a36f0aa1'), newTab: true })
       const tab = store.getTab(instanceId)
-      return { ok: true, data: { instanceId, url: tab?.url ?? '', title: tab?.title } }
+      const opened = { instanceId, url: tab?.url ?? '', title: tab?.title }
+      return { ok: true, data: assistant ? { ...opened, profileId, profile: store.getSnapshot().profiles.find((entry) => entry.id === profileId)?.name ?? profileId } : opened }
     },
+    profiles: async () => ({ ok: true, data: { profiles: store.assistantProfiles().map((profile) => ({ id: profile.id, name: profile.name, private: profile.private === true })) } }),
     switch: async (instanceId) => {
-      if (!store.getTab(instanceId)) return unavailableTab(instanceId)
+      const unavailable = reachable(instanceId)
+      if (unavailable) return unavailable
       api.workspace.openMainTab({ instanceId })
       return { ok: true, data: { info: `Revealed tab ${instanceId}.` } }
     },
     close: async (instanceId) => {
-      if (!store.getTab(instanceId)) return unavailableTab(instanceId)
+      const unavailable = reachable(instanceId)
+      if (unavailable) return unavailable
       api.workspace.closeMainTab(instanceId)
       store.closeTab(instanceId)
       return { ok: true, data: { info: `Closed tab ${instanceId}.` } }
@@ -152,7 +178,7 @@ export function registerWebCommands(api: ValleyPluginApi, store: WebStore, fetch
     void task.then(() => pending.delete(task), () => pending.delete(task))
     return task
   }
-  const browser = createBrowserAutomationService(api, store)
+  const browser = createBrowserAutomationService(api, store, false)
   const register = <I, O, E extends 'read' | 'write' | 'execute'>(command: PluginCommand<I, O, E>): (() => void) => api.commands.register<I, O, E>({
     ...command, outputSchema: surfingCommandResult(command.id),
     limits: { requestBytes: 1048576, responseBytes: 16777216 },

@@ -17,18 +17,19 @@ import type { DriverResult } from '@valley/plugin-sdk/types'
 import type { DatasetKey, DatasetRecord, DatasetWhere } from '@valley/plugin-sdk'
 import {
   canDeleteProfile,
-  canHideProfile,
   DEFAULT_PROFILE_ID,
   DEFAULT_SETTINGS,
   INCOGNITO_PROFILE_ID,
+  isIncognito,
   newProfileId,
+  normalProfiles,
   normalizeProfileAdblock,
   normalizeSettings,
   partitionFor,
+  profilePartitions,
   profileSettingsPatchSchema,
   reconcileProfiles,
   searchUrl,
-  switcherProfiles,
   folderFamily,
   type HistoryEntry,
   type SavedFolder,
@@ -56,7 +57,7 @@ export interface WebTabState {
   connection?: PluginBrowserConnection
 }
 
-interface GuestTarget { readonly instanceId: string; readonly profileId: string }
+interface GuestTarget { readonly instanceId: string; readonly profileId: string; readonly partition: string }
 
 export interface WebPageMetadata {
   description?: string
@@ -67,6 +68,11 @@ export interface WebPageMetadata {
   icon?: string
   canonical?: string
   language?: string
+  keywords?: string
+  published?: string
+  modified?: string
+  section?: string
+  publisher?: string
 }
 
 /** One assistant URL fetch in the sidebar: live while running, then kept in the plugin cache (`activity`). */
@@ -170,7 +176,12 @@ const PAGE_METADATA_SCRIPT = `(() => {
     author: content('meta[name="author"]', 'meta[property="article:author"]'),
     icon: absolute(document.querySelector('link[rel~="icon"]')?.getAttribute('href') || ''),
     canonical: absolute(document.querySelector('link[rel="canonical"]')?.getAttribute('href') || ''),
-    language: document.documentElement.lang || ''
+    language: document.documentElement.lang || '',
+    keywords: content('meta[name="keywords"]', 'meta[name="news_keywords"]') || [...document.querySelectorAll('meta[property="article:tag"]')].map((element) => element.getAttribute('content')?.trim()).filter(Boolean).join(', '),
+    published: content('meta[property="article:published_time"]', 'meta[name="date"]', 'meta[itemprop="datePublished"]'),
+    modified: content('meta[property="article:modified_time"]', 'meta[property="og:updated_time"]', 'meta[itemprop="dateModified"]'),
+    section: content('meta[property="article:section"]'),
+    publisher: content('meta[name="twitter:site"]', 'meta[property="article:publisher"]')
   }
 })()`
 
@@ -178,7 +189,7 @@ function normalizePageMetadata(raw: unknown): WebPageMetadata {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   const value = raw as Record<string, unknown>
   return Object.fromEntries(
-    ['description', 'image', 'siteName', 'type', 'author', 'icon', 'canonical', 'language']
+    ['description', 'image', 'siteName', 'type', 'author', 'icon', 'canonical', 'language', 'keywords', 'published', 'modified', 'section', 'publisher']
       .map((key) => [key, typeof value[key] === 'string' ? value[key].trim() : ''])
       .filter((entry) => entry[1])
   ) as WebPageMetadata
@@ -418,7 +429,7 @@ export class WebStore {
     if (!this.activityLoaded) {
       this.activityLoaded = true
       void this.loadAgentActivity().catch((error: unknown) => console.error(error))
-      if (!Object.values(this.snap.tabs).some((tab) => tab.profileId === INCOGNITO_PROFILE_ID)) this.wipePrivateSession()
+      if (!Object.values(this.snap.tabs).some((tab) => tab.profileId === INCOGNITO_PROFILE_ID)) this.wipePrivateSession(INCOGNITO_PROFILE_ID)
     }
     const loading = this.trackGuestWork(this.readConfig()).finally(() => { if (this.profileLoad === loading) this.profileLoad = undefined })
     this.profileLoad = loading
@@ -436,7 +447,7 @@ export class WebStore {
     const profiles = snapshot.profiles
     this.committedProfiles = structuredClone(profiles)
     this.profileWrites = Promise.resolve()
-    const normalProfileId = profiles.find((p) => !p.private)?.id ?? DEFAULT_PROFILE_ID
+    const normalProfileId = normalProfiles(profiles)[0]?.id ?? DEFAULT_PROFILE_ID
     const wanted = typeof raw.activeProfileId === 'string' ? raw.activeProfileId : DEFAULT_PROFILE_ID
     const activeProfileId = profiles.some((p) => p.id === wanted) ? wanted : normalProfileId
 
@@ -496,6 +507,8 @@ export class WebStore {
     await this.persistProfiles()
     if (this.disposed) return
     if (activeProfileId !== wanted) void this.api.settings.set('activeProfileId', activeProfileId)
+    // A private profile's in-memory session starts empty with the plugin, like Incognito's.
+    if (activation) for (const profile of profiles) if (profile.private && !isIncognito(profile) && !Object.values(tabs).some((tab) => tab.profileId === profile.id)) this.wipePrivateSession(profile.id)
     this.tabsLoaded = true
     // A guest created before the restore landed (empty url → homepage) is now
     // re-driven to its saved page; refresh each restored Notes tab label too.
@@ -527,12 +540,13 @@ export class WebStore {
 
   private pushAdblock(): void {
     void this.trackGuestWork(this.api.backend.call('filter.configure', {
-      profiles: this.committedProfiles.map((profile) => ({
-        partition: partitionFor(profile.id),
+      // Both partitions of every profile, so a Private switch never runs a guest on default filters.
+      profiles: this.committedProfiles.flatMap((profile) => profilePartitions(profile.id).map((partition) => ({
+        partition,
         enabled: profile.adblockEnabled,
         rules: profile.adblockRules,
         frequencyDays: profile.adblockFrequency
-      }))
+      })))
     })).catch((error) => console.error(error))
   }
 
@@ -614,6 +628,7 @@ export class WebStore {
       id,
       name: name.trim() || 'Profile',
       createdAt: Date.now(),
+      assistant: true,
       ...normalizeProfileAdblock({})
     }
     const profiles = reconcileProfiles([...this.snap.profiles, profile])
@@ -623,29 +638,42 @@ export class WebStore {
     return { id, saved }
   }
 
-  patchProfileSettings(id: string, patch: Partial<Pick<WebProfile, 'name' | 'icon' | 'hidden' | 'adblockEnabled' | 'adblockRules' | 'adblockFrequency'>>): Promise<void> {
+  patchProfileSettings(id: string, patch: Partial<Pick<WebProfile, 'name' | 'icon' | 'private' | 'assistant' | 'adblockEnabled' | 'adblockRules' | 'adblockFrequency'>>): Promise<void> {
     if (this.profileLoad) throw profileRefusal('REVISION_CONFLICT', uiText('surfing.error.profileChanged'))
     patch = profileSettingsPatchSchema.parse(patch)
     const current = this.snap.profiles.find(profile => profile.id === id)
     if (!current) throw profileRefusal('TARGET_NOT_FOUND', uiText('surfing.error.profile'))
     this.assertProfilesWritable()
-    if (current.private && ['name', 'icon', 'hidden'].some(key => Object.hasOwn(patch, key))) throw profileRefusal('ACTION_UNAVAILABLE', uiText('surfing.error.incognito'))
-    if (patch.hidden === true && !canHideProfile(this.snap.profiles, id)) throw profileRefusal('ACTION_UNAVAILABLE', uiText('surfing.error.lastProfile'))
+    if (isIncognito(current) && ['name', 'icon', 'private', 'assistant'].some(key => Object.hasOwn(patch, key))) throw profileRefusal('ACTION_UNAVAILABLE', uiText('surfing.error.incognito'))
+    const privacy = patch.private !== undefined && patch.private !== (current.private === true) ? patch.private : undefined
     const profiles = this.snap.profiles.map(profile => {
       if (profile.id !== id) return profile
       const next = { ...profile, ...patch }
       if (patch.name !== undefined) next.name = patch.name.trim() || profile.name
       if (!next.icon) delete next.icon
-      if (!next.hidden) delete next.hidden
+      if (!next.private) delete next.private
       return next
     })
-    const activeProfileId = this.snap.activeProfileId === id && patch.hidden === true
-      ? switcherProfiles(profiles)[0]?.id ?? this.snap.activeProfileId : this.snap.activeProfileId
-    const switched = activeProfileId !== this.snap.activeProfileId
-    this.setSnap({ profiles, activeProfileId })
+    // The profile's open tabs reload in the session they now belong to.
+    const retired = privacy === undefined ? undefined : this.remountProfileViews(id)
+    this.setSnap({ profiles })
     const saved = this.persistProfiles()
-    if (switched) void saved.then(() => { void this.api.settings.set('activeProfileId', activeProfileId); void this.refreshActiveLists() }).catch(() => {})
-    return saved
+    if (privacy === undefined) return saved
+    this.persistTabs()
+    for (const [tabId, tab] of Object.entries(this.snap.tabs)) if (tab.profileId === id) this.updateWorkspaceTabTitle(tabId)
+    return saved.then(async () => {
+      await retired
+      if (privacy) {
+        // Turning Private on keeps no Timeline (the data owner removed the stored visits) and no durable site data.
+        for (const [tabId, visit] of this.tabVisits) if (visit.profileId === id) this.tabVisits.delete(tabId)
+        this.lastHistoryUrl.delete(id)
+        this.lastHistoryTs.delete(id)
+        this.listRevisions.delete(`history:${id}`)
+        this.histCache.set(id, [])
+        this.syncActiveLists(id)
+      }
+      await this.clearPartition(partitionFor({ id, private: !privacy }))
+    })
   }
 
   setProfileAdblockSetting<K extends 'adblockEnabled' | 'adblockRules' | 'adblockFrequency'>(id: string, key: K, value: WebProfile[K]): void {
@@ -660,9 +688,13 @@ export class WebStore {
     if (id !== INCOGNITO_PROFILE_ID) this.editProfile(id, { icon })
   }
 
-  setProfileHidden(id: string, hidden: boolean): void {
-    if (id === INCOGNITO_PROFILE_ID || hidden && !canHideProfile(this.snap.profiles, id)) return
-    this.editProfile(id, { hidden })
+  /** Private on or off; Settings asks before turning it on, because that clears the profile's durable data. */
+  setProfilePrivate(id: string, value: boolean): void {
+    if (id !== INCOGNITO_PROFILE_ID) this.editProfile(id, { private: value })
+  }
+
+  setProfileAssistant(id: string, value: boolean): void {
+    if (id !== INCOGNITO_PROFILE_ID) this.editProfile(id, { assistant: value })
   }
 
   /** A Settings edit made while the profiles reload waits for that reload instead of being
@@ -685,8 +717,9 @@ export class WebStore {
   async deleteProfile(id: string): Promise<void> {
     this.assertProfilesWritable()
     if (!canDeleteProfile(this.snap.profiles, id)) return
+    const partition = this.partitionOf(id)
     const profiles = reconcileProfiles(this.snap.profiles.filter((p) => p.id !== id))
-    const replacementId = switcherProfiles(profiles)[0]?.id ?? profiles.find((p) => !p.private)?.id ?? DEFAULT_PROFILE_ID
+    const replacementId = normalProfiles(profiles)[0]?.id ?? DEFAULT_PROFILE_ID
     const wasActive = this.snap.activeProfileId === id
     const activeProfileId = wasActive ? replacementId : this.snap.activeProfileId
     const tabs = this.remapTabProfile(this.snap.tabs, id, replacementId)
@@ -698,7 +731,7 @@ export class WebStore {
     const retiredGuests = this.remountProfileViews(id)
     this.syncAdblock()
     // The profile deletion is already committed, so a browser-data failure here is never a no-effect refusal.
-    const clearedBrowserData = retiredGuests.then(() => this.clearBrowserData(id)).catch((cause: unknown) => {
+    const clearedBrowserData = retiredGuests.then(() => this.clearPartition(partition)).catch((cause: unknown) => {
       throw Object.assign(new Error(cause instanceof Error ? cause.message : String(cause), { cause }), { code: 'EFFECT_UNVERIFIED', outcome: 'unknown', retryable: false })
     })
     // Drop the deleted profile's per-profile lists (history/favorites/reading).
@@ -743,9 +776,42 @@ export class WebStore {
     return this.snap.profiles.find((p) => p.id === id)
   }
 
-  /** A private profile (Incognito) never records browsing history. */
+  /** A private profile (Incognito included) never records browsing history and runs in memory. */
   private isPrivate(id: string): boolean {
     return this.profileById(id)?.private === true
+  }
+
+  /** The Electron partition a profile's tabs run in now. */
+  private partitionOf(profileId: string): string {
+    return partitionFor(this.profileById(profileId) ?? { id: profileId })
+  }
+
+  /** The assistant may see and drive a profile's tabs only while its Assistant switch is on (never Incognito). */
+  assistantMay(profileId: string): boolean {
+    const profile = this.profileById(profileId)
+    return Boolean(profile && !isIncognito(profile) && profile.assistant)
+  }
+
+  /** The profiles the assistant may use, in switcher order. */
+  assistantProfiles(): WebProfile[] {
+    return normalProfiles(this.snap.profiles).filter((profile) => profile.assistant)
+  }
+
+  /** The profile an assistant tab opens in: the one named (id or name), else the active profile when the
+   *  assistant may use it, else the first profile it may use. Refuses a profile it may not use. */
+  assistantProfile(ref?: string): WebProfile {
+    const wanted = ref?.trim()
+    if (wanted) {
+      const lower = wanted.toLowerCase()
+      const profile = this.snap.profiles.find((p) => p.id === wanted) ?? this.snap.profiles.find((p) => p.name.trim().toLowerCase() === lower)
+      if (!profile) throw profileRefusal('TARGET_NOT_FOUND', uiText('surfing.error.profileName', { p0: wanted }))
+      if (!this.assistantMay(profile.id)) throw profileRefusal('ACTION_UNAVAILABLE', uiText('surfing.error.assistantOff', { p0: profile.name }))
+      return profile
+    }
+    const active = this.profileById(this.snap.activeProfileId)
+    const profile = active && this.assistantMay(active.id) ? active : this.assistantProfiles()[0]
+    if (!profile) throw profileRefusal('ACTION_UNAVAILABLE', uiText('surfing.error.assistantNone'))
+    return profile
   }
 
   // ── Saved-page lists (favorites / reading list / timeline) ──────────────────
@@ -778,7 +844,7 @@ export class WebStore {
   /** Read one saved-page kind in its persisted order. */
   private async readSavedPages(profileId: string, kind: 'favorite' | 'reading'): Promise<{ pages: SavedPage[]; folders: SavedFolder[] }> {
     const [pages, folders] = this.savedCaches(kind)
-    if (this.isPrivate(profileId)) return { pages: pages.get(profileId) ?? [], folders: folders.get(profileId) ?? [] }
+    if (profileId === INCOGNITO_PROFILE_ID) return { pages: pages.get(profileId) ?? [], folders: folders.get(profileId) ?? [] }
     const snapshot = await this.api.backend.call<SavedSnapshot>('data.saved.list', { profileId, kind })
     this.listRevisions.set(`saved:${profileId}:${kind}`, snapshot.revision)
     return { pages: snapshot.pages, folders: snapshot.folders }
@@ -796,7 +862,7 @@ export class WebStore {
   }
 
   private async persistSavedPages(profileId: string, kind: 'favorite' | 'reading', pages: SavedPage[], folders: SavedFolder[]): Promise<void> {
-    if (this.isPrivate(profileId)) return
+    if (profileId === INCOGNITO_PROFILE_ID) return
     await beforeEffect(this.profileWrites)
     const expectedRevision = this.listRevisions.get(`saved:${profileId}:${kind}`)
     if (expectedRevision === undefined) throw profileRefusal('REVISION_CONFLICT', 'Reload saved pages before saving')
@@ -1067,14 +1133,15 @@ export class WebStore {
 
   /** Load a URL in the one visible tab the assistant reads rendered pages from, opening it when needed. */
   openAgentTab(url: string): string {
-    const current = this.agentTabId && this.snap.tabs[this.agentTabId] ? this.agentTabId : null
+    const profile = this.assistantProfile()
+    const current = this.agentTabId && this.snap.tabs[this.agentTabId] && this.assistantMay(this.snap.tabs[this.agentTabId].profileId) ? this.agentTabId : null
     if (current) {
       if (this.snap.tabs[current].url === url) void this.browserReload(current)
       else this.navigate(current, url)
       this.api.workspace.openMainTab({ instanceId: current })
       return current
     }
-    const id = this.openTab(url)
+    const id = this.openTab(url, profile.id)
     this.agentTabId = id
     this.api.workspace.openMainTab({ instanceId: id, title: hostOf(url), newTab: true })
     return id
@@ -1205,8 +1272,11 @@ export class WebStore {
 
   /** Clear cookies/cache/storage for a profile's isolated partition (main process
    *  owns the Electron session — the renderer is not the trust boundary). */
-  async clearBrowserData(profileId: string): Promise<void> {
-    const partition = partitionFor(profileId)
+  clearBrowserData(profileId: string): Promise<void> {
+    return this.clearPartition(this.partitionOf(profileId))
+  }
+
+  private async clearPartition(partition: string): Promise<void> {
     const bound = await this.api.drivers.browser.bindPartition(partition)
     // Nothing was cleared until clearData dispatches; after that only the driver can vouch for no effect.
     if (!bound.ok) throw profileRefusal('ACTION_UNAVAILABLE', bound.error || uiText('surfing.error.storage'))
@@ -1253,7 +1323,12 @@ export class WebStore {
     run: (guestId: string) => Promise<T>,
     read = false
   ): Promise<T> {
-    const guestId = this.isPrivate(this.snap.tabs[instanceId]?.profileId ?? '') ? undefined : this.browserGuests.get(instanceId)
+    const profileId = this.snap.tabs[instanceId]?.profileId ?? ''
+    // Incognito tabs stay invisible to the assistant; a profile with Assistant off refuses by name.
+    if (profileId && profileId !== INCOGNITO_PROFILE_ID && !this.assistantMay(profileId)) {
+      return Promise.resolve({ ok: false, error: uiText('surfing.error.assistantOff', { p0: this.profileById(profileId)?.name ?? profileId }), code: 'ACTION_UNAVAILABLE', outcome: 'not-applied' } as DriverResult as T)
+    }
+    const guestId = profileId === INCOGNITO_PROFILE_ID ? undefined : this.browserGuests.get(instanceId)
     const owner = this.guestLifetimes.get(instanceId)
     const view = this.views.get(instanceId), revision = view?.revision
     if (!guestId || !owner?.active()) {
@@ -1275,7 +1350,7 @@ export class WebStore {
     }
     const tabs = [...this.browserGuests.keys()].flatMap((instanceId) => {
       const tab = this.snap.tabs[instanceId]
-      return tab && !this.isPrivate(tab.profileId) ? [{ instanceId, url: tab.url, title: tab.title }] : []
+      return tab && this.assistantMay(tab.profileId) ? [{ instanceId, url: tab.url, title: tab.title, profileId: tab.profileId, profile: this.profileById(tab.profileId)!.name }] : []
     })
     return { ok: true, data: { tabs } }
   }
@@ -1385,7 +1460,8 @@ export class WebStore {
   }
 
   closeTab(id: string): void {
-    const wasPrivate = this.snap.tabs[id]?.profileId === INCOGNITO_PROFILE_ID
+    const closing = this.snap.tabs[id]?.profileId
+    const wasPrivate = closing !== undefined && this.isPrivate(closing)
     const visit = this.tabVisits.get(id)
     if (visit) this.flushVisit(visit.id)
     this.tabVisits.delete(id)
@@ -1396,14 +1472,15 @@ export class WebStore {
       this.persistTabs()
     }
     this.disposeView(id)
-    if (wasPrivate && !Object.values(this.snap.tabs).some((tab) => tab.profileId === INCOGNITO_PROFILE_ID)) this.wipePrivateSession()
+    if (wasPrivate && !Object.values(this.snap.tabs).some((tab) => tab.profileId === closing)) this.wipePrivateSession(closing)
   }
 
-  /** Forget everything the private session gathered — cookies, cache, site storage and its
-   *  session-only lists — once its last tab closes, so the next private tab starts empty. */
-  private wipePrivateSession(): void {
-    for (const cache of [this.favCache, this.readingCache, this.histCache, this.favFolders, this.readingFolders]) cache.delete(INCOGNITO_PROFILE_ID)
-    void this.clearBrowserData(INCOGNITO_PROFILE_ID).catch(() => {})
+  /** Forget everything a private session gathered — cookies, cache, site storage and, for Incognito,
+   *  its session-only lists — once its last tab closes, so the next private tab starts empty. A private
+   *  profile keeps its Favorites and Reading list. */
+  private wipePrivateSession(profileId: string): void {
+    if (profileId === INCOGNITO_PROFILE_ID) for (const cache of [this.favCache, this.readingCache, this.histCache, this.favFolders, this.readingFolders]) cache.delete(INCOGNITO_PROFILE_ID)
+    void this.clearPartition(partitionFor({ id: profileId, private: true })).catch(() => {})
   }
 
   // ── Guest controls (from the page toolbar) ────────────────────────────────
@@ -1510,8 +1587,9 @@ export class WebStore {
     const tab = this.snap.tabs[id]
     if (this.disposed || !tab) return
     let target = this.guestTargets.get(id)
-    if (!target || target.profileId !== tab.profileId) {
-      target = Object.freeze({ instanceId: id, profileId: tab.profileId })
+    const partition = this.partitionOf(tab.profileId)
+    if (!target || target.profileId !== tab.profileId || target.partition !== partition) {
+      target = Object.freeze({ instanceId: id, profileId: tab.profileId, partition })
       this.guestTargets.set(id, target)
     }
     return target
@@ -1524,7 +1602,7 @@ export class WebStore {
       target,
       prepare: async (): Promise<void> => {
         if (!current()) return
-        await this.trackGuestWork(this.api.backend.call('filter.prepare', { partition: partitionFor(target!.profileId) }))
+        await this.trackGuestWork(this.api.backend.call('filter.prepare', { partition: target!.partition }))
       },
       onReady: (event: PluginBrowserGuestEvent): void => { if (current()) this.readyGuest(id, event, target) },
       dispose: (): void => { active = false }
@@ -1579,7 +1657,7 @@ export class WebStore {
       this.guestLifetimes.get(id)?.ready(event.playing)
       const previous = this.cosmetics.get(id)
       if (previous) void this.trackGuestWork(this.guestLifetimes.get(id)!.run(previous)).catch(error => console.error(error))
-      this.cosmetics.set(id, watchBrowserCosmetics(this.api, view.guestId, partitionFor(this.snap.tabs[id].profileId), {
+      this.cosmetics.set(id, watchBrowserCosmetics(this.api, view.guestId, this.partitionOf(this.snap.tabs[id].profileId), {
         active: () => !this.disposed && this.views.get(id) === view,
         revision: () => view.revision ?? 0
       }))

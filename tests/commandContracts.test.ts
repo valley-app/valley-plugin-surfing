@@ -10,7 +10,7 @@ it('publishes distinct typed input and output contracts for every background act
 })
 
 it('publishes strict renderer owner results including empty, false and zero values', () => {
-  expect(Object.keys(surfingCommandResults)).toHaveLength(34)
+  expect(Object.keys(surfingCommandResults)).toHaveLength(35)
   const compiler = new Ajv({ strict: true })
   for (const [id, schema] of Object.entries(surfingCommandResults)) {
     const validate = compiler.compile(schema)

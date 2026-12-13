@@ -22,6 +22,8 @@ const profile = backend('profiles.list', 'properties', 'profiles', 'items')
 const history = backend('history.list', 'properties', 'pages', 'items')
 const tab = object({ instanceId: text, url: text, title: text })
 const opened = object({ instanceId: text, url: text, title: text }, ['instanceId', 'url'])
+const agentOpened = object({ ...opened.properties, profileId: text, profile: text }, ['instanceId', 'url', 'profileId', 'profile'])
+const agentTab = object({ ...tab.properties, profileId: text, profile: text })
 const action = { anyOf: [object({ info: text }), object({ done: { const: true } })] }
 const fetched = object({ url: text, title: text, status: nullable({ type: 'integer', minimum: 100, maximum: 599 }), contentType: text, bytes: count, durationMs: { type: 'number', minimum: 0 }, mode: { enum: ['fetch', 'rendered'] }, cached: { type: 'boolean' }, startIndex: count, nextStartIndex: nullable(count), totalChars: count, content: { type: 'string', maxLength: 50000 }, instanceId: text }, ['url', 'title', 'status', 'contentType', 'bytes', 'durationMs', 'mode', 'cached', 'startIndex', 'nextStartIndex', 'totalChars', 'content'])
 const profileId = object({ profileId: text })
@@ -34,7 +36,8 @@ export const surfingCommandResults: Record<string, Record<string, unknown>> = {
   'create-profile': profile, 'delete-profile': profileId, 'clear-history': profileId, 'clear-browser-data': profileId, 'read-history': array(history),
   'save-page': object({ profileId: text, kind: { enum: ['favorite', 'reading'] }, url: text }), 'remove-page': object({ profileId: text, kind: { enum: ['favorite', 'reading'] }, url: text }),
   'list-saved-pages': object({ rows: array(saved, 1000), revisions: array(count, 1000), cursor: text, revision: count }, ['rows', 'revision']),
-  'browser-list-tabs': object({ tabs: array(tab) }), 'browser-open-tab': opened,
+  'browser-list-tabs': object({ tabs: array(agentTab) }), 'browser-open-tab': agentOpened,
+  'browser-list-profiles': object({ profiles: array(object({ id: text, name: text, private: { type: 'boolean' } }), 1000) }),
   'browser-snapshot': object({ url: text, title: text, count, text: { type: 'string', maxLength: 1048576 }, elements: array(object({ ref: count, role: text, name: text, value: text, disabled: { type: 'boolean' }, inViewport: { type: 'boolean' } }, ['ref', 'role', 'name'])) }),
   'browser-read-page': object({ text: { type: 'string', maxLength: 1048576 } }),
   'browser-screenshot': object({ dataBase64: { type: 'string', maxLength: 16777216 }, mime: { enum: ['image/png', 'image/jpeg', 'image/webp'] } }),

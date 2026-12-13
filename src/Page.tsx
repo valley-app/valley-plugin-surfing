@@ -1,4 +1,4 @@
-import { partitionFor } from './profiles'
+import { isIncognito, normalProfiles } from './profiles'
 import { React, api } from './runtime'
 import type { FC, ReactNode } from 'react'
 import type { MainWorkspaceViewProps } from '@valley/plugin-sdk'
@@ -7,7 +7,6 @@ import { clearWebContext, publishWebContext } from './webContext'
 import { uiText } from './localization'
 import { IncognitoIcon, ProfileMark } from './icons'
 import { openPrivateTab, profileMenuItems } from './Panel'
-import { switcherProfiles } from './profiles'
 
 /** 16px line icon for the nav buttons — uniform stroke so back/forward/reload align. */
 const NavIcon: FC<{ path?: string; children?: ReactNode }> = ({ path, children }) => (
@@ -79,9 +78,9 @@ export const Page: FC<MainWorkspaceViewProps> = ({ instanceId, navigation }) => 
     const anchor = profileRef.current
     if (!anchor || !store) return
     void api.ui.openMenu(profileMenuItems({
-      profiles: switcherProfiles(snap.profiles),
+      profiles: normalProfiles(snap.profiles),
       shown: profile,
-      isPrivate: profile?.private === true,
+      isPrivate: isIncognito(profile),
       onSelect: (next) => { if (next !== profileId) store.restoreTab(id, { url, title, profileId: next }) },
       onPrivate: openPrivateTab
     }), { anchor, align: 'end' })
@@ -120,12 +119,12 @@ export const Page: FC<MainWorkspaceViewProps> = ({ instanceId, navigation }) => 
           aria-haspopup="menu"
           onClick={openProfiles}
         >
-          {profile?.private
+          {isIncognito(profile)
             ? <IncognitoIcon className="web-profile-mark" />
             : <ProfileMark icon={profile?.icon} name={profileName} className="web-profile-mark web-profile-mark--plain" />}
         </button>
       </div>
-      <div className="web-host" data-plugin-widget-layout="fill">{loadError ? <div role="alert">{loadError}</div> : target && readyGuest?.target === target ? <BrowserGuest key={`${id}:${profileId}`} instanceId={id} src={url || snap.settings.homepage || 'https://www.google.com'} partition={partitionFor(profileId)} requestFilter="filter.request" audioManaged onReady={readyGuest.onReady} /> : <api.ui.ContentLoader label={uiText('surfing.embed.loading')} />}</div>
+      <div className="web-host" data-plugin-widget-layout="fill">{loadError ? <div role="alert">{loadError}</div> : target && readyGuest?.target === target ? <BrowserGuest key={`${id}:${profileId}:${target.partition}`} instanceId={id} src={url || snap.settings.homepage || 'https://www.google.com'} partition={target.partition} requestFilter="filter.request" audioManaged onReady={readyGuest.onReady} /> : <api.ui.ContentLoader label={uiText('surfing.embed.loading')} />}</div>
     </div>
   )
 }

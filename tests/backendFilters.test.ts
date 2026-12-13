@@ -110,7 +110,7 @@ describe('package-owned browser filter engine', () => {
     const query = vi.fn((options) => dataset('profile_adblock').query(options))
     vi.spyOn(mock.api.data, 'dataset').mockImplementation(((name: string) => ({ ...dataset(name), query })) as typeof dataset)
     const filters = create()
-    const selected = { ...request, partition: partitionFor(`profile-${count - 1}`) }
+    const selected = { ...request, partition: partitionFor({ id: `profile-${count - 1}` }) }
     expect(await Promise.all([filters.request(selected), filters.request(selected)])).toEqual([{}, {}])
     expect(query).toHaveBeenCalledTimes(Math.ceil(count / 1000))
     expect(network.fetch).not.toHaveBeenCalled()
@@ -122,8 +122,8 @@ describe('package-owned browser filter engine', () => {
     const dataset = mock.api.data.dataset
     vi.spyOn(mock.api.data, 'dataset').mockImplementation(((name: string) => ({ ...dataset(name), query: () => blocked })) as typeof dataset)
     const filters = create()
-    const pending = filters.request({ ...request, partition: partitionFor('profile') })
-    await filters.configure({ profiles: [{ ...config.profiles[0], partition: partitionFor('profile'), enabled: false }] })
+    const pending = filters.request({ ...request, partition: partitionFor({ id: 'profile' }) })
+    await filters.configure({ profiles: [{ ...config.profiles[0], partition: partitionFor({ id: 'profile' }), enabled: false }] })
     complete({ rows: [{ profileId: 'profile', adblockEnabled: true }], revision: 1 })
     expect(await pending).toEqual({})
     expect(network.fetch).not.toHaveBeenCalled()

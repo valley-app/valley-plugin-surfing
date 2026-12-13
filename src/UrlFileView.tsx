@@ -8,8 +8,9 @@ import { useWeb } from './hooks'
 import { partitionFor } from './profiles'
 import { uiText } from './localization'
 import { createWebMedia } from './media'
+import { EmbeddedShortcut } from './webFence'
 
-function ShortcutGuest({ src, partition, onEvent }: { src: string; partition: string; onEvent(event: PluginBrowserGuestEvent): void }): React.ReactElement {
+export function ShortcutGuest({ src, partition, onEvent }: { src: string; partition: string; onEvent(event: PluginBrowserGuestEvent): void }): React.ReactElement {
   const [entry] = React.useState(() => {
     const instanceId = `shortcut-${crypto.randomUUID()}`
     let guestId: string | undefined, document = 0, current = true
@@ -93,7 +94,7 @@ const ShortcutEditor: PluginFileView = ({ relPath, tab, mountedView }) => {
   const { snap } = useWeb()
   const [detailsApi] = React.useState(() => api)
   const [profileId] = React.useState(snap.activeProfileId)
-  const [partition] = React.useState(() => partitionFor(profileId))
+  const [partition] = React.useState(() => partitionFor(snap.profiles.find((profile) => profile.id === profileId) ?? { id: profileId }))
   const [details, setDetails] = React.useState<WebTabState>({ url: '', title: '', profileId })
   React.useEffect(() => publishSurfingFileDetails(detailsApi, { instanceId: tab?.id, filePath: relPath }, details), [detailsApi, tab?.id, relPath, details])
   const [file, setFile] = React.useState<TextFileWithBaseline | null>(null)
@@ -262,4 +263,4 @@ const ShortcutEditor: PluginFileView = ({ relPath, tab, mountedView }) => {
   </div>
 }
 
-export const UrlFileView: PluginFileView = props => <ShortcutEditor key={props.relPath} {...props} />
+export const UrlFileView: PluginFileView = props => props.embedded ? <EmbeddedShortcut key={props.relPath} relPath={props.relPath} /> : <ShortcutEditor key={props.relPath} {...props} />

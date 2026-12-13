@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type AgentToolProvider, type BrowserAutomationService } from '@valley/plugin-sdk'
+import { type AgentToolProvider } from '@valley/plugin-sdk'
+import type { SurfingBrowserService } from '../src/commands'
 import { createMockValleyApi } from './mock'
 type MockValleyApi = ReturnType<typeof createMockValleyApi>
 import { surfingAgentTools, registerBrowserAgentCommands } from '../src/agentTools'
@@ -14,14 +15,15 @@ function tool(mock: MockValleyApi, name: string) {
 
 function installSurfingTools(
   mock: MockValleyApi,
-  options: { tabs?: { instanceId: string; url: string; title: string }[]; fail?: string[] } = {}
+  options: { tabs?: { instanceId: string; url: string; title: string; profileId?: string; profile?: string }[]; fail?: string[] } = {}
 ) {
-  const tabs = options.tabs ?? [{ instanceId: 'web-1', url: 'https://bird.test', title: 'Bird' }]
+  const tabs = options.tabs ?? [{ instanceId: 'web-1', url: 'https://bird.test', title: 'Bird', profileId: 'default', profile: 'Default' }]
   const fail = new Set(options.fail ?? [])
-  const invoke = vi.fn(async (method: keyof BrowserAutomationService & string, args: readonly unknown[] = []) => {
+  const invoke = vi.fn(async (method: keyof SurfingBrowserService & string, args: readonly unknown[] = []) => {
     if (fail.has(method)) return { ok: false, error: 'No live web tab.' }
     if (method === 'list') return { ok: true, data: { tabs } }
-    if (method === 'open') return { ok: true, data: { instanceId: 'web-1', url: String(args[0] ?? '') } }
+    if (method === 'open') return { ok: true, data: { instanceId: 'web-1', url: String(args[0] ?? ''), profileId: 'default', profile: 'Default' } }
+    if (method === 'profiles') return { ok: true, data: { profiles: [{ id: 'default', name: 'Default', private: false }] } }
     if (method === 'snapshot') {
       return { ok: true, data: { url: tabs[0]?.url ?? '', title: tabs[0]?.title ?? '', count: 0, text: '', elements: [] } }
     }
@@ -30,9 +32,9 @@ function installSurfingTools(
     if (method === 'screenshot') return { ok: true, data: { dataBase64: 'Zm9yZXN0', mime: 'image/png' } }
     return { ok: true, data: { info: 'done' } }
   })
-  const service = new Proxy({} as BrowserAutomationService, {
+  const service = new Proxy({} as SurfingBrowserService, {
     get: (_target, property) => (...args: unknown[]) =>
-      invoke(property as keyof BrowserAutomationService & string, args)
+      invoke(property as keyof SurfingBrowserService & string, args)
   })
   providers.set(mock.api, surfingAgentTools(service))
   const dispose = () => { providers.delete(mock.api) }
@@ -40,13 +42,13 @@ function installSurfingTools(
 }
 
 describe('Surfing-owned agent browser tools', () => {
-  it('executes all sixteen typed commands with false and empty values and refuses revoked or cancelled owners', async () => {
+  it('executes all seventeen typed commands with false and empty values and refuses revoked or cancelled owners', async () => {
     const mock = createMockValleyApi()
     const { service, invoke } = installSurfingTools(mock)
     const registrations = vi.spyOn(mock.api.commands, 'register')
     const off = registerBrowserAgentCommands(mock.api, service)
     const inputs: Record<string, Record<string, unknown>> = {
-      'browser-list-tabs': {}, 'browser-open-tab': { url: 'https://bird.test' },
+      'browser-list-tabs': {}, 'browser-list-profiles': {}, 'browser-open-tab': { url: 'https://bird.test', profile: '' },
       'browser-switch-tab': { instanceId: 'web-1' }, 'browser-close-tab': { instanceId: 'web-1' },
       'browser-snapshot': { instanceId: 'web-1' }, 'browser-read-page': { instanceId: 'web-1' }, 'browser-screenshot': { instanceId: 'web-1' },
       'browser-navigate': { instanceId: 'web-1', url: 'https://bird.test/next' }, 'browser-back': { instanceId: 'web-1' },
@@ -54,7 +56,7 @@ describe('Surfing-owned agent browser tools', () => {
       'browser-type': { instanceId: 'web-1', ref: 0, text: '', submit: false }, 'browser-select': { instanceId: 'web-1', ref: 0, value: '' },
       'browser-scroll': { instanceId: 'web-1', dx: 0, dy: 0 }, 'browser-press-key': { instanceId: 'web-1', key: 'Enter' }
     }
-    expect(registrations.mock.calls).toHaveLength(16)
+    expect(registrations.mock.calls).toHaveLength(17)
     for (const [command] of registrations.mock.calls) {
       expect(command.outputSchema, command.id).toBeDefined()
       expect(command.recovery).toBe(command.sideEffect === 'read' ? 'observational' : 'non-replayable')
@@ -62,6 +64,7 @@ describe('Surfing-owned agent browser tools', () => {
     }
     expect(invoke).toHaveBeenCalledWith('type', ['web-1', 0, '', false])
     expect(invoke).toHaveBeenCalledWith('scroll', ['web-1', 0, 0])
+    expect(invoke).toHaveBeenCalledWith('open', ['https://bird.test', ''])
     const command = registrations.mock.calls.find(([item]) => item.id === 'browser-click')![0]
     const calls = invoke.mock.calls.length
     const controller = new AbortController(); controller.abort()
@@ -76,6 +79,7 @@ describe('Surfing-owned agent browser tools', () => {
     const names = buildTools(mock.api).map((t) => t.name)
     for (const n of [
       'browser_list_tabs',
+      'browser_list_profiles',
       'browser_open_tab',
       'browser_switch_tab',
       'browser_close_tab',
@@ -102,6 +106,7 @@ describe('Surfing-owned agent browser tools', () => {
     const byName = Object.fromEntries(buildTools(mock.api).map((t) => [t.name, t.sideEffect]))
     expect(byName.browser_snapshot).toBe('read')
     expect(byName.browser_list_tabs).toBe('read')
+    expect(byName.browser_list_profiles).toBe('read')
     expect(byName.browser_read_page).toBe('read')
     expect(byName.browser_screenshot).toBe('read')
     expect(byName.browser_navigate).toBe('write')
@@ -114,9 +119,11 @@ describe('Surfing-owned agent browser tools', () => {
     const mock = createMockValleyApi()
     const { invoke } = installSurfingTools(mock)
     await tool(mock, 'browser_open_tab').run({ url: 'bird.test' })
+    await tool(mock, 'browser_open_tab').run({ url: 'bird.test', profile: 'Work' })
     await tool(mock, 'browser_switch_tab').run({ instanceId: 'web-1' })
     await tool(mock, 'browser_close_tab').run({ instanceId: 'web-1' })
-    expect(invoke).toHaveBeenCalledWith('open', ['bird.test'])
+    expect(invoke).toHaveBeenCalledWith('open', ['bird.test', undefined])
+    expect(invoke).toHaveBeenCalledWith('open', ['bird.test', 'Work'])
     expect(invoke).toHaveBeenCalledWith('switch', ['web-1'])
     expect(invoke).toHaveBeenCalledWith('close', ['web-1'])
   })

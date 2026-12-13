@@ -10,19 +10,19 @@ export interface WebProfile {
   id: string
   name: string
   createdAt: number
-  /** Private profile (e.g. Incognito): browsing history is never recorded. */
+  /** Private browsing (always on for Incognito): an in-memory session, no Timeline, a fixed tab label. */
   private?: boolean
+  /** The assistant may list, open and drive this profile's tabs (never for Incognito). */
+  assistant: boolean
   /** Glyph id from `PROFILE_GLYPHS` (icons.tsx); empty → the name's first letter. */
   icon?: string
-  /** Hidden from the sidebar profile switcher (the profile itself is kept). */
-  hidden?: boolean
   adblockEnabled: boolean
   adblockRules: string
   adblockFrequency: number
 }
 
 export const profileSettingsPatchSchema = z.object({
-  name: z.string().trim().min(1).max(500).optional(), icon: z.string().max(128).optional(), hidden: z.boolean().optional(),
+  name: z.string().trim().min(1).max(500).optional(), icon: z.string().max(128).optional(), private: z.boolean().optional(), assistant: z.boolean().optional(),
   adblockEnabled: z.boolean().optional(), adblockRules: z.string().max(65536).optional(), adblockFrequency: z.number().int().min(0).max(3650).optional()
 }).strict().refine(value => Object.keys(value).length > 0)
 
@@ -73,6 +73,7 @@ function defaultProfile(): WebProfile {
     id: DEFAULT_PROFILE_ID,
     name: 'Default',
     createdAt: 0,
+    assistant: true,
     adblockEnabled: true,
     adblockRules: DEFAULT_ADBLOCK_RULES,
     adblockFrequency: DEFAULT_ADBLOCK_FREQUENCY
@@ -86,6 +87,7 @@ export function incognitoProfile(): WebProfile {
     name: 'Incognito',
     createdAt: 0,
     private: true,
+    assistant: false,
     adblockEnabled: true,
     adblockRules: DEFAULT_ADBLOCK_RULES,
     adblockFrequency: DEFAULT_ADBLOCK_FREQUENCY
@@ -112,48 +114,46 @@ export function reconcileProfiles(profiles: WebProfile[]): WebProfile[] {
   const incognitoAdblock = normalizeProfileAdblock(profiles.find((profile) => profile.id === INCOGNITO_PROFILE_ID) ?? {})
   const normal = profiles
     .filter((profile) => {
-      if (profile.id === INCOGNITO_PROFILE_ID || profile.private || seen.has(profile.id)) return false
+      if (profile.id === INCOGNITO_PROFILE_ID || seen.has(profile.id)) return false
       seen.add(profile.id)
       return true
     })
-    .map(({ id, name, createdAt, icon, hidden, ...adblock }) => {
-      const profile: WebProfile = { id, name, createdAt, ...normalizeProfileAdblock(adblock) }
+    .map(({ id, name, createdAt, icon, private: isPrivate, assistant, ...adblock }) => {
+      const profile: WebProfile = { id, name, createdAt, assistant: assistant !== false, ...normalizeProfileAdblock(adblock) }
+      if (isPrivate) profile.private = true
       if (icon) profile.icon = icon
-      if (hidden) profile.hidden = true
       return profile
     })
   return [...(normal.length > 0 ? normal : [defaultProfile()]), { ...incognitoProfile(), ...incognitoAdblock }]
 }
 
+/** The built-in Incognito profile (fixed identity, session-only lists, never the assistant's). */
+export function isIncognito(profile: Pick<WebProfile, 'id'> | undefined): boolean {
+  return profile?.id === INCOGNITO_PROFILE_ID
+}
+
+/** The user's own profiles (every one except Incognito): the switcher, the toolbar menu and the deletable set. */
+export function normalProfiles(profiles: WebProfile[]): WebProfile[] {
+  return profiles.filter((p) => !isIncognito(p))
+}
+
 export function canDeleteProfile(profiles: WebProfile[], id: string): boolean {
-  const profile = profiles.find((entry) => entry.id === id)
-  return Boolean(profile && !profile.private && profiles.filter((entry) => !entry.private).length > 1)
+  return id !== INCOGNITO_PROFILE_ID && profiles.some((entry) => entry.id === id) && normalProfiles(profiles).length > 1
 }
 
-/**
- * The profiles offered by the sidebar switcher: normal (non-private) profiles the
- * user has not hidden. Hiding them all would leave nothing to switch to, so the
- * first normal profile is kept as a floor.
- */
-export function switcherProfiles(profiles: WebProfile[]): WebProfile[] {
-  const normal = profiles.filter((p) => !p.private)
-  const shown = normal.filter((p) => !p.hidden)
-  return shown.length > 0 ? shown : normal.slice(0, 1)
+/** Electron partition for a profile. A private profile (Incognito included) gets a
+ *  bare (non-`persist:`) partition name — Electron keeps those in memory only, so
+ *  its cookies/cache/storage never touch disk and vanish with the session. Every
+ *  other profile gets a `persist:` partition (isolated, durable cookies/storage). */
+export function partitionFor(profile: Pick<WebProfile, 'id' | 'private'>): string {
+  if (isIncognito(profile)) return 'web-incognito'
+  const name = profile.id === DEFAULT_PROFILE_ID ? 'web-default' : `web_${profile.id}`
+  return profile.private ? name : `persist:${name}`
 }
 
-/** False when `id` is the last profile left in the switcher — it may not be hidden. */
-export function canHideProfile(profiles: WebProfile[], id: string): boolean {
-  const shown = switcherProfiles(profiles)
-  return shown.length > 1 || !shown.some((p) => p.id === id)
-}
-
-/** Electron partition for a profile. Incognito gets a bare (non-`persist:`)
- *  partition name — Electron keeps those in-memory only, so its cookies/cache/
- *  storage never touch disk and vanish with the session. Every other profile
- *  gets a `persist:` partition (isolated, durable cookies/storage). */
-export function partitionFor(profileId: string): string {
-  if (profileId === INCOGNITO_PROFILE_ID) return 'web-incognito'
-  return profileId === DEFAULT_PROFILE_ID ? 'persist:web-default' : `persist:web_${profileId}`
+/** Both partitions a profile can run in (its durable one and its private in-memory one). */
+export function profilePartitions(id: string): string[] {
+  return [...new Set([partitionFor({ id }), partitionFor({ id, private: true })])]
 }
 
 export function newProfileId(): string {
@@ -178,10 +178,9 @@ export function normalizeProfile(r: Record<string, unknown>): WebProfile | null 
   if (!id) return null
   const name = typeof r.name === 'string' && r.name.trim() ? r.name : id
   const createdAt = typeof r.createdAt === 'number' ? r.createdAt : 0
-  const profile: WebProfile = { id, name, createdAt, ...normalizeProfileAdblock(r) }
+  const profile: WebProfile = { id, name, createdAt, assistant: r.assistant !== false, ...normalizeProfileAdblock(r) }
   if (r.private === true) profile.private = true
   if (typeof r.icon === 'string' && r.icon.trim()) profile.icon = r.icon.trim()
-  if (r.hidden === true) profile.hidden = true
   return profile
 }
 

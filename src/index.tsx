@@ -21,11 +21,14 @@ import { surfingAgentTools, registerBrowserAgentCommands } from './agentTools'
 import { registerSurfingDetails } from './workspaceDetails'
 import { registerSurfingSurfaces } from './surfaces'
 import { registerSurfingFileCommands } from './fileCommands'
+import { initializeSurfingIcons } from './profileIcons'
+import { registerWebFence } from './webFence'
 
 export function register(api: ValleyPluginApi): () => Promise<void> {
   initLocalization(api)
   initRuntime(api)
   const disposeStyles = injectStyles()
+  const disposeIcons = initializeSurfingIcons(api)
   const store = createStore(api)
   let active = true
   store.startOverlay()
@@ -85,11 +88,13 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
   api.registerView('surfing.har', HarFileView)
   api.registerView('surfing.panel', Panel)
   api.registerView('surfing.settings', Settings)
+  const offWebFence = registerWebFence(api)
 
   return () => {
     if (disposal) return disposal
     active = false
     offNewTabSetting()
+    offWebFence()
     offNewTab?.()
       offNavigator()
       offLinkHandler()
@@ -101,6 +106,7 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
     const commandsDrained = offCommands()
     offFileCommands()
     const drained = disposeStore(api, store)
+    disposeIcons()
     disposeStyles()
     return disposal = Promise.allSettled([drained, commandsDrained]).then(results => {
       const failed = results.find(result => result.status === 'rejected')

@@ -15,6 +15,13 @@ const CSS = `
 .web-host webview, .web-host .web-guest { flex:1; width:100%; height:100%; border:0; }
 .web-shortcut-message { padding:var(--space-3); color:var(--text-secondary); font-size:0.75rem; }
 .web-shortcut-message[role="alert"] { color:var(--negative-color); }
+.web-fence { display:flex; flex-direction:column; width:100%; margin:0.5em 0; border:1px solid var(--border-light); border-radius:var(--radius); background:var(--container-color); overflow:hidden; }
+.web-fence-bar { display:flex; align-items:center; gap:8px; min-height:30px; padding:2px 4px 2px 10px; border-bottom:1px solid var(--border-light); }
+.web-fence-url { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); font-size:0.75rem; }
+.web-fence .web-host { background:var(--surface-color); }
+.web-fence[data-fill] { height:100%; margin:0; }
+.web-fence-reload:disabled { opacity:.4; cursor:default; }
+.web-fence-reload:disabled:hover { background:transparent; color:var(--text-tertiary); }
 .web-archive { min-width:0; min-height:0; overflow:hidden; color:var(--text-color); }
 .web-archive-label { flex:1; font-size:0.75rem; color:var(--text-secondary); }
 .web-archive-frame { flex:1; width:100%; min-height:0; border:0; background:var(--inspector-bg, var(--container-color-alt)); }
@@ -138,7 +145,7 @@ const CSS = `
    shared control-token contract — a local frame would win the cascade (this sheet is
    injected after the bundle) and drift the page away from every other one. */
 .web-settings { min-width:0; }
-.web-adblock-list-row, .web-adblock-frequency-row, .web-profile-stats-row { flex-direction:column; align-items:stretch; gap:var(--space-3); }
+.web-adblock-list-row, .web-profile-stats-row { flex-direction:column; align-items:stretch; gap:var(--space-3); }
 .web-adblock-rules { display:flex; flex-direction:column; gap:var(--space-2); width:100%; min-width:0; }
 .web-adblock-rule.settings-row-control { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:var(--space-2); width:100%; min-width:0; }
 .web-adblock-rule > :first-child { width:100%; min-width:0; }
@@ -147,10 +154,11 @@ const CSS = `
 .web-profile-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2); width:100%; min-width:0; }
 .web-profile-stats > span { display:flex; flex-direction:column; gap:2px; min-width:0; padding:7px 9px; border:1px solid var(--border-light); border-radius:7px; color:var(--text-secondary); font-size:0.6875rem; }
 .web-profile-stats strong { color:var(--text-color); font-size:0.875rem; font-weight:600; }
-.web-profile-actions.settings-row-actions { justify-content:flex-start; flex-wrap:wrap; gap:var(--space-3); padding:var(--space-4) 0; }
 .web-profile-delete-row.settings-path-row { padding-bottom:var(--space-4); border-bottom:0; }
 .web-metadata-icon { display:flex; align-items:center; min-width:0; }
 .web-metadata-icon img { width:24px; height:24px; flex:0 0 auto; border-radius:5px; object-fit:contain; }
+.web-metadata-icon--placeholder { justify-content:center; width:24px; height:24px; border-radius:5px; background:var(--hover-bg); color:var(--text-tertiary); }
+.web-metadata-icon--placeholder svg { width:15px; height:15px; }
 
 /* An Internet shortcut's toolbar is its own bar below the host path bar, so it reserves no host controls;
    narrow panes show its actions as icons, and the narrowest move them into a second bar. */
