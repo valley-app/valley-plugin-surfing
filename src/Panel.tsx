@@ -1,9 +1,9 @@
-import { React, api } from './runtime'
+import { React, api, memoized } from './runtime'
 import type { FC, ReactNode } from 'react'
 import type { UiMenuItem } from '@valley/plugin-sdk'
 import { getStore, type WebAgentActivity } from './store'
 import { formatBytes } from './webFetch'
-import { useWeb, useActiveWebContext, useHostDateFormat } from './hooks'
+import { useWeb, useActiveWebContext, useHostDateFormat, useLanguage } from './hooks'
 import {
   folderFamily,
   formatHistoryTimestamp,
@@ -12,6 +12,7 @@ import {
   INCOGNITO_PROFILE_ID,
   isIncognito,
   normalProfiles,
+  timelineKey,
   type SavedFolder,
   type SavedPage,
   type TimelineGroupKey,
@@ -156,14 +157,23 @@ function activityDetail(entry: WebAgentActivity): string {
   ].filter(Boolean).join(' · ')
 }
 
-const ActivityRow: FC<{
-  entry: WebAgentActivity
-  timestamp: string
-  onOpen: (e: React.MouseEvent) => void
-  onDelete?: () => void
-  onMenu: (e: React.MouseEvent) => void
-}> = ({ entry, timestamp, onOpen, onDelete, onMenu }) => (
-  <div className={`web-list-row web-activity-row is-${entry.state}`} onContextMenu={onMenu}>
+/** The Panel's row handlers, stable across renders (each forwards to the latest render's), so unchanged rows skip redrawing. */
+type RowActions = {
+  openPage: (page: SavedPage, e: React.MouseEvent) => void
+  historyMenu: (page: SavedPage, e: React.MouseEvent) => void
+  deleteHistory: (id: string) => void
+  openActivity: (entry: WebAgentActivity, e: React.MouseEvent) => void
+  activityMenu: (entry: WebAgentActivity, e: React.MouseEvent) => void
+  deleteActivity: (id: string) => void
+  newFolder: (kind: SavedKind, parentId?: string) => void
+  addCurrentToReading: () => void
+}
+
+/** `language` only redraws the row's text when the UI language changes. */
+const ActivityRowView: FC<{ entry: WebAgentActivity; timestamp: string; actions: RowActions; language: string }> = ({ entry, timestamp, actions }) => {
+  const onOpen = (e: React.MouseEvent): void => actions.openActivity(entry, e)
+  const onDelete = entry.state === 'running' ? undefined : () => actions.deleteActivity(entry.id)
+  return <div className={`web-list-row web-activity-row is-${entry.state}`} onContextMenu={(e) => actions.activityMenu(entry, e)}>
     <span className="web-activity-mark" aria-label={uiText(`surfing.activity.state.${entry.state}`)}>
       {entry.state === 'running' ? <span className="web-activity-spinner" /> : entry.state === 'done' ? <CheckIcon /> : <FailedIcon />}
     </span>
@@ -180,7 +190,7 @@ const ActivityRow: FC<{
       </button>
     )}
   </div>
-)
+}
 
 /** A collapsible time group (This morning, Yesterday, …) shared by the Timeline and the Assistant list. */
 const TimeGroup: FC<{
@@ -300,14 +310,10 @@ const ProfileButton: FC<{
 }
 
 /** Timeline row: title, host and time, with a delete button. Rows never carry the full address as a tooltip. */
-const HistoryRow: FC<{
-  page: SavedPage
-  timestamp: string
-  onOpen: (e: React.MouseEvent) => void
-  onDelete?: () => void
-  onMenu: (e: React.MouseEvent) => void
-}> = ({ page, timestamp, onOpen, onDelete, onMenu }) => (
-  <div className="web-list-row" onContextMenu={onMenu}>
+const HistoryRowView: FC<{ page: SavedPage; timestamp: string; actions: RowActions; language: string }> = ({ page, timestamp, actions }) => {
+  const onOpen = (e: React.MouseEvent): void => actions.openPage(page, e)
+  const onDelete = page.id ? () => actions.deleteHistory(page.id!) : undefined
+  return <div className="web-list-row" onContextMenu={(e) => actions.historyMenu(page, e)}>
     <button className="web-list-open" onClick={onOpen} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onOpen(e) } }}>
       <span className="web-list-title">{page.title || page.url}</span>
       <span className="web-list-url">
@@ -321,7 +327,7 @@ const HistoryRow: FC<{
       </button>
     )}
   </div>
-)
+}
 
 /** The site icon of a saved page, falling back to a globe until (or unless) the site has one. */
 const Favicon: FC<{ url: string }> = ({ url }) => {
@@ -392,7 +398,10 @@ const expandedFolders = new Set<string>()
  * level. Every row also has a context menu (Rename, Move to, Remove) so nothing
  * needs a pointer drag.
  */
-const SavedTree: FC<{
+const NO_ITEMS: UiMenuItem[] = []
+
+/** `revision` redraws the tree after the Panel folds or unfolds every folder; `language` after a language change. */
+const SavedTreeView: FC<{
   kind: SavedKind
   profileId: string
   pages: SavedPage[]
@@ -400,11 +409,14 @@ const SavedTree: FC<{
   emptyText: string
   editing: string | null
   setEditing: (key: string | null) => void
-  onOpen: (page: SavedPage, e: React.MouseEvent) => void
-  onNewFolder: (parentId?: string) => void
+  actions: RowActions
   rootItems?: UiMenuItem[]
   onFoldChange?: () => void
-}> = ({ kind, profileId, pages, folders, emptyText, editing, setEditing, onOpen, onNewFolder, rootItems = [], onFoldChange }) => {
+  revision: number
+  language: string
+}> = ({ kind, profileId, pages, folders, emptyText, editing, setEditing, actions, rootItems = NO_ITEMS, onFoldChange }) => {
+  const onOpen = actions.openPage
+  const onNewFolder = (parentId?: string): void => actions.newFolder(kind, parentId)
   const [, redraw] = React.useReducer((n: number) => n + 1, 0)
   const [drop, setDrop] = React.useState<{ key: string; zone: DropZone } | null>(null)
   const dragging = React.useRef<SavedItem | null>(null)
@@ -707,12 +719,14 @@ const SavedTree: FC<{
  * profile (Incognito) keeps no Timeline.
  */
 export const Panel: FC = () => {
+  const HistoryRow = memoized(HistoryRowView), ActivityRow = memoized(ActivityRowView), SavedTree = memoized(SavedTreeView)
   const { snap } = useWeb()
   const [selectedList, setListKind] = React.useState<ListKind>('favorites')
   const [editing, setEditing] = React.useState<string | null>(null)
-  const [, redrawGroups] = React.useReducer((n: number) => n + 1, 0)
+  const [foldRevision, redrawGroups] = React.useReducer((n: number) => n + 1, 0)
   const activeWeb = useActiveWebContext()
   const { dateFormat, timeFormat } = useHostDateFormat()
+  const language = useLanguage()
   const activeId = snap.activeProfileId
   const activeProfile = snap.profiles.find((p) => p.id === activeId)
   const switcher = normalProfiles(snap.profiles)
@@ -877,9 +891,34 @@ export const Panel: FC = () => {
     if (choice === 'clear') await getStore()?.clearHistory(activeId)
   }
 
-  const historyGroups = listKind === 'timeline' && !shownProfile?.private ? groupHistory(snap.history) : []
+  const latest = React.useRef<RowActions>(null!)
+  latest.current = {
+    openPage, historyMenu, openActivity, activityMenu, addCurrentToReading,
+    deleteHistory: (id) => void getStore()?.deleteHistoryEntries(activeId, [id]),
+    deleteActivity: (id) => void getStore()?.deleteAgentActivity([id]),
+    newFolder: (kind, parentId) => void newFolder(kind, parentId)
+  }
+  const actions = React.useMemo<RowActions>(() => ({
+    openPage: (page, e) => latest.current.openPage(page, e),
+    historyMenu: (page, e) => latest.current.historyMenu(page, e),
+    deleteHistory: (id) => latest.current.deleteHistory(id),
+    openActivity: (entry, e) => latest.current.openActivity(entry, e),
+    activityMenu: (entry, e) => latest.current.activityMenu(entry, e),
+    deleteActivity: (id) => latest.current.deleteActivity(id),
+    newFolder: (kind, parentId) => latest.current.newFolder(kind, parentId),
+    addCurrentToReading: () => latest.current.addCurrentToReading()
+  }), [])
+
+  const showTimeline = listKind === 'timeline' && !shownProfile?.private
+  const timelineDay = timelineKey()
+  const historyGroups = React.useMemo(() => showTimeline ? groupHistory(snap.history) : [], [showTimeline, snap.history, timelineDay])
+  const historyStamps = React.useMemo(() => historyGroups.map((group) => group.items.map((p) => formatHistoryTimestamp(p.ts, dateFormat, timeFormat))), [historyGroups, dateFormat, timeFormat])
   const anyGroupOpen = historyGroups.some((group) => !collapsedGroups.has(group.key))
-  const activityGroups = listKind === 'assistant' ? groupHistory(snap.agentActivity) : []
+  const showActivity = listKind === 'assistant'
+  const activityGroups = React.useMemo(() => showActivity ? groupHistory(snap.agentActivity) : [], [showActivity, snap.agentActivity, timelineDay])
+  const activityStamps = React.useMemo(() => activityGroups.map((group) => group.items.map((entry) => ['morning', 'afternoon', 'evening'].includes(group.key) ? formatHistoryTimestamp(entry.ts, dateFormat, timeFormat).split(' · ').at(-1)! : formatHistoryTimestamp(entry.ts, dateFormat, timeFormat))), [activityGroups, dateFormat, timeFormat])
+  const hasCurrent = Boolean(activeWeb?.url)
+  const readingRootItems = React.useMemo<UiMenuItem[]>(() => hasCurrent ? [{ id: 'add-current', label: uiText('surfing.reading.addCurrent'), icon: <PlusIcon />, onSelect: actions.addCurrentToReading }] : [], [hasCurrent, actions, language])
   const anyActivityOpen = activityGroups.some((group) => !collapsedActivity.has(group.key))
   const savedKind: SavedKind | null = listKind === 'favorites' ? 'favorite' : listKind === 'reading' ? 'reading' : null
   const savedFolders = listKind === 'favorites' ? snap.favoriteFolders : snap.readingFolders
@@ -965,9 +1004,10 @@ export const Panel: FC = () => {
             emptyText={uiText('auto.8410cec01806')}
             editing={editing}
             setEditing={setEditing}
-            onOpen={openPage}
-            onNewFolder={(parentId) => void newFolder('favorite', parentId)}
+            actions={actions}
             onFoldChange={redrawGroups}
+            revision={foldRevision}
+            language={language}
           />
         </ListPane>
       )}
@@ -982,10 +1022,11 @@ export const Panel: FC = () => {
             emptyText={uiText('auto.9fc82698d883')}
             editing={editing}
             setEditing={setEditing}
-            onOpen={openPage}
-            onNewFolder={(parentId) => void newFolder('reading', parentId)}
+            actions={actions}
             onFoldChange={redrawGroups}
-            rootItems={activeWeb?.url ? [{ id: 'add-current', label: uiText('surfing.reading.addCurrent'), icon: <PlusIcon />, onSelect: addCurrentToReading }] : []}
+            rootItems={readingRootItems}
+            revision={foldRevision}
+            language={language}
           />
         </ListPane>
       )}
@@ -997,7 +1038,7 @@ export const Panel: FC = () => {
           ) : snap.history.length === 0 ? (
             <div className="web-empty">{uiText('auto.933f417e014a')}</div>
           ) : (
-            historyGroups.map((group) => (
+            historyGroups.map((group, g) => (
               <TimeGroup
                 key={group.key}
                 label={timelineGroupLabel(group.key)}
@@ -1009,14 +1050,7 @@ export const Panel: FC = () => {
                 onMenu={(e) => groupMenu(group.key, group.items, e)}
               >
                 {group.items.map((p, i) => (
-                  <HistoryRow
-                    key={p.id ?? `${p.url}-${i}`}
-                    page={p}
-                    timestamp={formatHistoryTimestamp(p.ts, dateFormat, timeFormat)}
-                    onOpen={(e) => openPage(p, e)}
-                    onDelete={p.id ? () => void getStore()?.deleteHistoryEntries(activeId, [p.id!]) : undefined}
-                    onMenu={(e) => historyMenu(p, e)}
-                  />
+                  <HistoryRow key={p.id ?? `${p.url}-${i}`} page={p} timestamp={historyStamps[g][i]} actions={actions} language={language} />
                 ))}
               </TimeGroup>
             ))
@@ -1029,7 +1063,7 @@ export const Panel: FC = () => {
           {snap.agentActivity.length === 0 ? (
             <div className="web-empty">{uiText('surfing.activity.empty')}</div>
           ) : (
-            activityGroups.map((group) => (
+            activityGroups.map((group, g) => (
               <TimeGroup
                 key={group.key}
                 label={timelineGroupLabel(group.key)}
@@ -1040,15 +1074,8 @@ export const Panel: FC = () => {
                 onDelete={() => void deleteGroup(group.key, group.items, true)}
                 onMenu={(e) => groupMenu(group.key, group.items, e, true)}
               >
-                {group.items.map((entry) => (
-                  <ActivityRow
-                    key={entry.id}
-                    entry={entry}
-                    timestamp={['morning', 'afternoon', 'evening'].includes(group.key) ? formatHistoryTimestamp(entry.ts, dateFormat, timeFormat).split(' · ').at(-1)! : formatHistoryTimestamp(entry.ts, dateFormat, timeFormat)}
-                    onOpen={(e) => openActivity(entry, e)}
-                    onDelete={entry.state === 'running' ? undefined : () => void getStore()?.deleteAgentActivity([entry.id])}
-                    onMenu={(e) => activityMenu(entry, e)}
-                  />
+                {group.items.map((entry, i) => (
+                  <ActivityRow key={entry.id} entry={entry} timestamp={activityStamps[g][i]} actions={actions} language={language} />
                 ))}
               </TimeGroup>
             ))

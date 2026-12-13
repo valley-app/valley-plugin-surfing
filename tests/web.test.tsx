@@ -1386,6 +1386,28 @@ describe('sidebar lists', () => {
     dispose()
   })
 
+  it('redraws Timeline times for a date format change and ignores other host state', async () => {
+    const mock = createMockValleyApi()
+    const dispose = register(mock.api)
+    await tick()
+    const store = getStore()!
+    store.reportUrl(store.openTab(''), 'https://one.example/')
+    await waitFor(() => expect(store.getSnapshot().history).toHaveLength(1))
+    let renders = 0
+    render(React.createElement(React.Profiler, { id: 'panel', onRender: () => { renders++ } }, React.createElement(panelView(mock.api))))
+    fireEvent.click(screen.getByTitle('Timeline'))
+    const stamp = (): string => document.querySelector('.web-list-ts')!.textContent!
+    const day = new Date(store.getSnapshot().history[0].ts)
+    const pad = (n: number): string => String(n).padStart(2, '0')
+    act(() => mock.emitState({ dateFormat: 'yyyy-mm-dd' }))
+    expect(stamp()).toContain(`${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`)
+    const before = renders
+    act(() => mock.emitState({ activePath: 'Notes/other.md' }))
+    expect(renders).toBe(before)
+    cleanup()
+    dispose()
+  })
+
   it('deletes one Timeline entry directly and a whole Timeline group after Delete is chosen', async () => {
     const { api, confirmations } = createMockValleyApi()
     const dispose = register(api)

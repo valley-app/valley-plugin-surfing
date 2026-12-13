@@ -920,8 +920,8 @@ export class WebStore {
   /** Push the active profile's favorites/readingList/history arrays into the
    *  snapshot from the caches (new references → the Panel re-renders). */
   private syncActiveLists(profileId: string): void {
-    if (profileId !== this.snap.activeProfileId) return
-    this.setSnap(this.listSnapshot(profileId))
+    // Another profile's lists are not in the snapshot, but its tabs' favorite stars read them.
+    this.setSnap(profileId === this.snap.activeProfileId ? this.listSnapshot(profileId) : {})
   }
 
   isFavorite(profileId: string, url: string): boolean {
@@ -1659,6 +1659,8 @@ export class WebStore {
     if (event.type === 'load') for (const settle of [...this.loadWaiters.get(id) ?? []]) settle('load')
     if (event.type === 'media') { if (event.playing) this.guestLifetimes.get(id)?.play(); else this.guestLifetimes.get(id)?.pause() }
     if (event.type === 'command') { if (event.command === 'browser-backward') this.goBack(id); if (event.command === 'browser-forward') this.goForward(id) }
+    // A bare console message (media markers included) changes nothing a subscriber reads, so chatty pages do not redraw every surface.
+    if (event.type === 'console' && !event.url && !event.connection && !event.title && event.canGoBack === undefined && event.canGoForward === undefined && event.audible === undefined) return
     this.setSnap({})
   }
 

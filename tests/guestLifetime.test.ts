@@ -481,3 +481,27 @@ describe('browser cosmetics timer', () => {
     vi.useRealTimers()
   })
 })
+
+describe('store notifications', () => {
+  it('redraws nothing for a bare console message', () => {
+    const { store, ready } = fixture()
+    ready()
+    const listener = vi.fn()
+    store.subscribe(listener)
+    store.guestEvent(TAB, { type: 'console', guestId: OLD_GUEST, message: 'page log' })
+    expect(listener).not.toHaveBeenCalled()
+    store.guestEvent(TAB, { type: 'console', guestId: OLD_GUEST, message: 'page log', title: 'Retitled' })
+    expect(listener).toHaveBeenCalled()
+    expect(store.getTab(TAB)?.title).toBe('Retitled')
+  })
+
+  it('notifies when the favorites of a profile other than the active one change', async () => {
+    const { store } = fixture()
+    await store.ensureProfileLoaded(INCOGNITO_PROFILE_ID)
+    const listener = vi.fn()
+    store.subscribe(listener)
+    await store.toggleFavorite(INCOGNITO_PROFILE_ID, { url: 'https://private.example.test/', title: 'Private', ts: 1 })
+    expect(store.isFavorite(INCOGNITO_PROFILE_ID, 'https://private.example.test/')).toBe(true)
+    expect(listener).toHaveBeenCalled()
+  })
+})

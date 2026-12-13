@@ -296,6 +296,11 @@ function timelineGroupKey(ts: number, bounds: ReturnType<typeof timelineBounds>)
   return 'past'
 }
 
+/** Changes exactly when `groupHistory` would bucket the same entries differently (a new local day). */
+export function timelineKey(now = Date.now()): string {
+  return Object.values(timelineBounds(now)).join()
+}
+
 /** Bucket Timeline entries into browser-style relative-time groups (This
  *  morning/afternoon/evening, Yesterday, Last week/month/year/3 years, Past) in
  *  chronological-bucket order, skipping empty buckets. `history` is expected
