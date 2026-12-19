@@ -1,0 +1,132 @@
+{
+ "realm": "preview",
+ "viewport": {
+  "width": 1600,
+  "height": 1000,
+  "deviceScaleFactor": 1
+ },
+ "themes": [
+  "dark",
+  "light"
+ ],
+ "shots": [
+  {
+   "name": "browse",
+   "guests": true,
+   "alt": "A website open in a Valley tab beside the Favorites list in the left sidebar, with saved pages in nested folders and their site icons",
+   "steps": [
+    "key:Escape",
+    "wait:400",
+    "key:Escape",
+    "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+    "wait:800",
+    "side:surfing",
+    "close:left",
+    "cmd:surfing:open|{\"url\":\"http://localhost:47380/timetable\"}",
+    "wait:3500",
+    "click:surfing|.web-list-tab[aria-label=\"Favorites\"]||left_sidebar",
+    "wait:600",
+    "tryclick:surfing|.web-tool-btn[aria-label=\"Expand all\"]||left_sidebar",
+    "wait:800",
+    "blur:surfing|left_sidebar",
+    "eval:document.activeElement?.blur?.(),true",
+    "eval:document.querySelectorAll('.notification-dismiss,.toast-stack button').forEach(b=>b.click()),true",
+    "wait:1500",
+    "feval:(()=>{const M={'47380': 'harborworks.example.org', '47381': 'northpoint-type.example.com', '47382': 'wayfinding-review.example.org', '47383': 'palette-lab.example.com', '47384': 'access-guide.example.org', '47385': 'quay-market.example.org'};const CUR='harborworks.example.org';let n=0;const f=s=>s.replace(/localhost:(4738\\d)/g,(x,p)=>M[p]||x);const walk=root=>{for(const e of root.querySelectorAll('input')){if(typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}}const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){let t=f(x.nodeValue);if(CUR&&t.trim()==='localhost')t=t.replace('localhost',CUR);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('[title],[data-tooltip],[aria-label]'))for(const a of ['title','data-tooltip','aria-label']){const v=e.getAttribute(a);if(v){const t=f(v);if(t!==v){e.setAttribute(a,t);n++}}}for(const e of root.querySelectorAll('*'))if(e.shadowRoot)walk(e.shadowRoot)};walk(document.body);return n})()"
+   ]
+  },
+  {
+   "name": "timeline",
+   "guests": true,
+   "alt": "The Timeline in the left sidebar, visits grouped into This evening, Yesterday, Last week and Last month, beside a journal article",
+   "steps": [
+    "key:Escape",
+    "wait:400",
+    "key:Escape",
+    "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+    "wait:800",
+    "side:surfing",
+    "close:left",
+    "cmd:surfing:open|{\"url\":\"http://localhost:47382/articles/signs-that-read-from-the-platform\"}",
+    "wait:3500",
+    "click:surfing|.web-list-tab[aria-label=\"Timeline\"]||left_sidebar",
+    "wait:1000",
+    "blur:surfing|left_sidebar",
+    "eval:document.activeElement?.blur?.(),true",
+    "eval:document.querySelectorAll('.notification-dismiss,.toast-stack button').forEach(b=>b.click()),true",
+    "wait:1500",
+    "feval:(()=>{const M={'47380': 'harborworks.example.org', '47381': 'northpoint-type.example.com', '47382': 'wayfinding-review.example.org', '47383': 'palette-lab.example.com', '47384': 'access-guide.example.org', '47385': 'quay-market.example.org'};const CUR='wayfinding-review.example.org';let n=0;const f=s=>s.replace(/localhost:(4738\\d)/g,(x,p)=>M[p]||x);const walk=root=>{for(const e of root.querySelectorAll('input')){if(typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}}const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){let t=f(x.nodeValue);if(CUR&&t.trim()==='localhost')t=t.replace('localhost',CUR);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('[title],[data-tooltip],[aria-label]'))for(const a of ['title','data-tooltip','aria-label']){const v=e.getAttribute(a);if(v){const t=f(v);if(t!==v){e.setAttribute(a,t);n++}}}for(const e of root.querySelectorAll('*'))if(e.shadowRoot)walk(e.shadowRoot)};walk(document.body);return n})()"
+   ]
+  },
+  {
+   "name": "metadata",
+   "guests": true,
+   "alt": "Website metadata in the right sidebar: title, description, site name, address, canonical address, author, published date and preview image of the open page, with the Reading list on the left",
+   "steps": [
+    "key:Escape",
+    "wait:400",
+    "key:Escape",
+    "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+    "wait:800",
+    "side:surfing",
+    "cmd:surfing:open|{\"url\":\"http://localhost:47383/contrast/harbor-blues\"}",
+    "wait:3500",
+    "click:surfing|.web-list-tab[aria-label=\"Reading list\"]||left_sidebar",
+    "wait:600",
+    "eval:document.querySelector('.props-seg-btn')||document.querySelector('button[aria-label=\"Toggle right sidebar\"]').click(),true",
+    "wait:800",
+    "hclick:.tab-icon-tab[aria-label=Properties]",
+    "wait:600",
+    "click:surfing|.web-nav-btn[aria-label=\"Reload\"]",
+    "wait:3000",
+    "hclick:.props-seg-btn[aria-label=\"Website metadata\"]",
+    "wait:1500",
+    "blur:surfing|left_sidebar",
+    "eval:document.activeElement?.blur?.(),true",
+    "eval:document.querySelectorAll('.notification-dismiss,.toast-stack button').forEach(b=>b.click()),true",
+    "wait:1000",
+    "feval:(()=>{const M={'47380': 'harborworks.example.org', '47381': 'northpoint-type.example.com', '47382': 'wayfinding-review.example.org', '47383': 'palette-lab.example.com', '47384': 'access-guide.example.org', '47385': 'quay-market.example.org'};const CUR='palette-lab.example.com';let n=0;const f=s=>s.replace(/localhost:(4738\\d)/g,(x,p)=>M[p]||x);const walk=root=>{for(const e of root.querySelectorAll('input')){if(typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}}const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){let t=f(x.nodeValue);if(CUR&&t.trim()==='localhost')t=t.replace('localhost',CUR);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('[title],[data-tooltip],[aria-label]'))for(const a of ['title','data-tooltip','aria-label']){const v=e.getAttribute(a);if(v){const t=f(v);if(t!==v){e.setAttribute(a,t);n++}}}for(const e of root.querySelectorAll('*'))if(e.shadowRoot)walk(e.shadowRoot)};walk(document.body);return n})()",
+    "wait:2000",
+    "feval:(()=>{const M={'47380': 'harborworks.example.org', '47381': 'northpoint-type.example.com', '47382': 'wayfinding-review.example.org', '47383': 'palette-lab.example.com', '47384': 'access-guide.example.org', '47385': 'quay-market.example.org'};const CUR='palette-lab.example.com';let n=0;const f=s=>s.replace(/localhost:(4738\\d)/g,(x,p)=>M[p]||x);const walk=root=>{for(const e of root.querySelectorAll('input')){if(typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}}const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){let t=f(x.nodeValue);if(CUR&&t.trim()==='localhost')t=t.replace('localhost',CUR);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('[title],[data-tooltip],[aria-label]'))for(const a of ['title','data-tooltip','aria-label']){const v=e.getAttribute(a);if(v){const t=f(v);if(t!==v){e.setAttribute(a,t);n++}}}for(const e of root.querySelectorAll('*'))if(e.shadowRoot)walk(e.shadowRoot)};walk(document.body);return n})()"
+   ]
+  },
+  {
+   "name": "embed",
+   "guests": true,
+   "alt": "A research note with a surfing code block that shows a type specimen website inside the note, with Open in tab and Reload page",
+   "steps": [
+    "key:Escape",
+    "wait:400",
+    "key:Escape",
+    "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+    "wait:800",
+    "close:",
+    "cmd:file:open|{\"path\":\"Research/Timetable type.md\"}",
+    "wait:4500",
+    "eval:document.activeElement?.blur?.(),true",
+    "eval:document.querySelectorAll('.notification-dismiss,.toast-stack button').forEach(b=>b.click()),true",
+    "wait:1500",
+    "feval:(()=>{const M={'47380': 'harborworks.example.org', '47381': 'northpoint-type.example.com', '47382': 'wayfinding-review.example.org', '47383': 'palette-lab.example.com', '47384': 'access-guide.example.org', '47385': 'quay-market.example.org'};const CUR='';let n=0;const f=s=>s.replace(/localhost:(4738\\d)/g,(x,p)=>M[p]||x);const walk=root=>{for(const e of root.querySelectorAll('input')){if(typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}}const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){let t=f(x.nodeValue);if(CUR&&t.trim()==='localhost')t=t.replace('localhost',CUR);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('[title],[data-tooltip],[aria-label]'))for(const a of ['title','data-tooltip','aria-label']){const v=e.getAttribute(a);if(v){const t=f(v);if(t!==v){e.setAttribute(a,t);n++}}}for(const e of root.querySelectorAll('*'))if(e.shadowRoot)walk(e.shadowRoot)};walk(document.body);return n})()"
+   ]
+  },
+  {
+   "name": "profiles",
+   "guests": false,
+   "alt": "Surfing settings with the Studio profile open: profile name, Private and Agent switches, ad blocker and filter lists",
+   "steps": [
+    "key:Escape",
+    "wait:400",
+    "key:Escape",
+    "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+    "wait:800",
+    "trycmd:settings:open|{\"pageId\":\"plugin:surfing#profiles\"}",
+    "wait:2500",
+    "feval:(()=>{const e=[...document.querySelectorAll('.settings-list-row')].find(x=>/^Studio/.test(x.textContent.trim()));if(!e)return null;e.click();return true})()",
+    "wait:1500",
+    "eval:document.activeElement?.blur?.(),true",
+    "eval:document.querySelectorAll('.notification-dismiss,.toast-stack button').forEach(b=>b.click()),true",
+    "wait:800"
+   ]
+  }
+ ]
+}
