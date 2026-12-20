@@ -1,5 +1,7 @@
 # Surfing
 
+## The web, inside Valley
+
 Browse the web in Valley tabs, keep favorites, a reading list and a timeline for each profile, and show live websites inside your notes.
 
 ![A website open in a Valley tab beside the Favorites list in the left sidebar, with saved pages in nested folders and their site icons](gallery/dark/browse.png)
