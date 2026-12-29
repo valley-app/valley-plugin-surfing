@@ -255,7 +255,7 @@
         "id": "read-only",
         "label": "Read-only",
         "version": 3,
-        "description": "The assistant can read and screenshot pages and fetch URLs in the background, but never navigate, click, type, open tabs or change profiles, lists or files.",
+        "description": "The assistant can read and screenshot pages and fetch URLs in the background, but never navigate, click, type or change profiles, lists or files. Opening a website in a new tab follows your setting for other changes.",
         "descriptionKey": "surfing.guard.read-only",
         "entries": {
           "commands": {
@@ -280,7 +280,6 @@
             "clear-browser-data": { "decision": "deny" },
             "save-page": { "decision": "deny" },
             "remove-page": { "decision": "deny" },
-            "open": { "decision": "deny" },
             "switch": { "decision": "deny" },
             "close": { "decision": "deny" },
             "clip": { "decision": "deny" },

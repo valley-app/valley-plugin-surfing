@@ -241,7 +241,7 @@
   "surfing.activity.error.render": "Seite konnte nicht geladen werden",
   "surfing.guard.recommended": "Seiten lesen, Bildschirmfotos und URL-Abrufe im Hintergrund sind frei; Navigieren, Klicken, Tippen, Tabs öffnen und Abrufe in einem sichtbaren Tab werden zuerst bestätigt.",
   "surfing.guard.allow-browsing": "Der Assistent surft selbstständig – navigieren, klicken, tippen, Tabs öffnen und URLs abrufen, ohne jeden Schritt zu bestätigen.",
-  "surfing.guard.read-only": "Der Assistent kann Seiten lesen, Bildschirmfotos aufnehmen und URLs im Hintergrund abrufen, aber nie navigieren, klicken, tippen, Tabs öffnen oder Profile, Listen oder Dateien ändern.",
+  "surfing.guard.read-only": "Der Assistent kann Seiten lesen, Bildschirmfotos aufnehmen und URLs im Hintergrund abrufen, aber nie navigieren, klicken, tippen oder Profile, Listen oder Dateien ändern. Für das Öffnen einer Website in einem neuen Tab gilt deine Einstellung für andere Änderungen.",
   "surfing.profile.addDescription": "Name des neuen Profils. Es erhält eigene Cookies, Logins und eine eigene Zeitleiste.",
   "surfing.profile.deleteDescription": "Entfernt dieses Profil, seine Website-Anmeldungen, den Browserverlauf, die Favoriten und die Leseliste.",
   "surfing.profile.deleteLast": "Erstelle ein weiteres Profil, bevor du dieses löschst.",

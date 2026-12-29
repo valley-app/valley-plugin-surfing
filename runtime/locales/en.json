@@ -241,7 +241,7 @@
   "surfing.activity.error.render": "Could not load the page",
   "surfing.guard.recommended": "Reading pages, screenshots and background URL fetches are free; navigating, clicking, typing, opening tabs and fetching in a visible tab confirm first.",
   "surfing.guard.allow-browsing": "Let the assistant browse autonomously — navigate, click, type, open tabs and fetch URLs without confirming each step.",
-  "surfing.guard.read-only": "The assistant can read and screenshot pages and fetch URLs in the background, but never navigate, click, type, open tabs or change profiles, lists or files.",
+  "surfing.guard.read-only": "The assistant can read and screenshot pages and fetch URLs in the background, but never navigate, click, type or change profiles, lists or files. Opening a website in a new tab follows your setting for other changes.",
   "surfing.profile.addDescription": "Name the new profile. It gets its own cookies, logins and timeline.",
   "surfing.profile.deleteDescription": "Remove this profile, its website logins, browsing history, favorites and reading list.",
   "surfing.profile.deleteLast": "Create another profile before deleting this one.",

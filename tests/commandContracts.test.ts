@@ -36,8 +36,17 @@ it('names a declared command behind each tool and each preset entry, and asks be
   }
 })
 
-it('refuses every command that changes something in the Read-only preset', () => {
+/** What a person reaches by hand, from the palette or with a key. A refusal in a preset would stop the person too. */
+const byHand = COMMANDS.filter(({ paletteSafe }) => paletteSafe !== false).map(({ id }) => id)
+
+it('refuses every command that changes something in the Read-only preset, except the one a person runs by hand', () => {
   const { entries } = config.guardPresets.presets.find(({ id }) => id === 'read-only')!
-  const changes = COMMANDS.filter(({ sideEffect }) => sideEffect !== 'read').map(({ id }) => id)
+  const changes = COMMANDS.filter(({ id, sideEffect }) => sideEffect !== 'read' && !byHand.includes(id)).map(({ id }) => id)
+  expect(changes).toHaveLength(34)
   expect(entries.commands).toEqual({ fetch: { decision: 'allow' }, ...Object.fromEntries(changes.map((id) => [id, { decision: 'deny' }])) })
+})
+
+it('stops no command of the palette in any preset', () => {
+  expect(byHand).toEqual(['open'])
+  for (const { id, entries } of config.guardPresets.presets) for (const own of byHand) expect((entries.commands as Record<string, { decision: string }>)[own]?.decision, `${id}: ${own}`).not.toBe('deny')
 })

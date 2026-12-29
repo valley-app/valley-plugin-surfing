@@ -17,6 +17,7 @@ export interface DeclaredCommand {
   labelKey: string
   sideEffect: 'read' | 'write' | 'execute'
   agentVisibility?: string
+  paletteSafe?: boolean
   input?: { schema: object; cli?: { positional?: string[]; joined?: string; flags?: Record<string, string> } }
   outputSchema: object
   run: { kind: 'view' | 'backend'; handler: string; request?: { constants?: Record<string, unknown> } }

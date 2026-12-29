@@ -8,7 +8,7 @@ import { useActiveWebContext } from '../src/hooks'
 import { INCOGNITO_PROFILE_ID } from '../src/profiles'
 import { getStore } from '../src/store'
 import { startHostBackend } from './hostCalls'
-import { assertCommandOutput, COMMANDS, createMockValleyApi, runCommand, viewOf } from './mock'
+import { assertCommandOutput, COMMANDS, createMockValleyApi, revisionOf, runCommand, viewOf } from './mock'
 
 const disposers: Array<() => Promise<void>> = []
 afterEach(async () => { cleanup(); for (const dispose of disposers.splice(0)) await dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -57,6 +57,24 @@ describe('what an agent sees without a question', () => {
     }
     // Surfing's own sidebar still reads them.
     await expect(api.backend.call('data.saved.list', { profileId: closed, kind: 'reading' })).resolves.toMatchObject({ pages: [{ url }] })
+  })
+
+  it('shows nothing of such a profile in the preview of a change either', async () => {
+    const { api, closed } = await setup()
+    const page = { url: 'https://closed.example/secret', title: 'Secret title', ts: 1 }, refusal = { code: 'ACTION_UNAVAILABLE', outcome: 'not-applied' }
+    const { revision } = startHostBackend(backend, COMMANDS, { ...api, services: { emit: () => {} }, rpc: { emit: () => {} } } as unknown as PluginBackendApi)
+    for (const profileId of [closed, 'default']) await api.backend.call('data.history.append', { profileId, page, id: `visit-${profileId}` })
+    const visit = (profileId: string) => ({ profileId, id: `visit-${profileId}` })
+    const backendChanges = [['history.retitle', (profileId: string) => ({ ...visit(profileId), title: 'New' })], ['history.delete', (profileId: string) => ({ profileId, ids: [visit(profileId).id] })], ['history.append', (profileId: string) => ({ ...visit(profileId), page })]] as const
+    for (const [id, input] of backendChanges) {
+      await expect(revision(id, input(closed)), id).rejects.toMatchObject(refusal)
+      expect(await revision(id, input('default')), id).toEqual([['visit-default', 'Secret title']])
+    }
+    const saved = { kind: 'reading', url: page.url }
+    for (const [id, input] of [['clear-history', {}], ['save-page', saved], ['remove-page', saved]] as const) {
+      await expect(revisionOf(id, { profileId: closed, ...input }), id).rejects.toMatchObject({ ...refusal, message: expect.stringContaining('“Closed”') })
+      await expect(revisionOf(id, { profileId: 'default', ...input }), id).resolves.toBeDefined()
+    }
   })
 })
 

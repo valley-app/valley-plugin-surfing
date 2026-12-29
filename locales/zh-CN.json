@@ -241,7 +241,7 @@
   "surfing.activity.error.render": "无法加载网页",
   "surfing.guard.recommended": "读取网页、截图和后台获取网址无需确认；导航、点击、输入、打开标签页以及在可见标签页中获取需先确认。",
   "surfing.guard.allow-browsing": "让助手自主浏览——导航、点击、输入、打开标签页和获取网址，无需逐步确认。",
-  "surfing.guard.read-only": "助手可以读取网页、截图并在后台获取网址，但不能导航、点击、输入、打开标签页，也不能更改配置文件、列表或文件。",
+  "surfing.guard.read-only": "助手可以读取网页、截图并在后台获取网址，但不能导航、点击、输入，也不能更改配置文件、列表或文件。在新标签页中打开网站则遵循你对其他更改的设置。",
   "surfing.profile.addDescription": "为新配置文件命名。它将拥有自己的 cookie、登录信息和时间线。",
   "surfing.profile.deleteDescription": "删除此配置文件及其网站登录信息、浏览历史、收藏夹和阅读列表。",
   "surfing.profile.deleteLast": "请先创建另一个配置文件，再删除此配置文件。",

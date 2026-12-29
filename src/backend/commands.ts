@@ -9,11 +9,15 @@ type Context = Pick<PluginBackendOperationContext, 'api' | 'cancellation'>
 
 const owner = (context: Context): Owner => createDataOwner(context.api, () => context.cancellation.throwIfAborted())
 const data = (method: keyof Owner) => async (input: unknown, context: Context): Promise<unknown> => owner(context)[method](input)
-/** A list of one profile's pages. Valley does not say who calls, so a profile whose Agent switch is off is refused to everybody. */
-const pages = (method: 'saved.list' | 'history.list') => async (input: unknown, context: Context): Promise<unknown> => {
-  const store = owner(context), id = (input as { profileId?: unknown } | null)?.profileId
+/** Valley does not say who calls, so the pages of a profile whose Agent switch is off are refused to everybody. */
+async function assertReadable(store: Owner, id: unknown): Promise<void> {
   const profile = (await store['profiles.list']({})).profiles.find((entry) => entry.id === id)
   if (profile && !profile.assistant) throw Object.assign(new Error(`The agent may not use the “${profile.name}” profile`), { code: 'ACTION_UNAVAILABLE', outcome: 'not-applied', retryable: false })
+}
+/** A list of one profile's pages. */
+const pages = (method: 'saved.list' | 'history.list') => async (input: unknown, context: Context): Promise<unknown> => {
+  const store = owner(context)
+  await assertReadable(store, (input as { profileId?: unknown } | null)?.profileId)
   return await store[method](input)
 }
 
@@ -43,7 +47,9 @@ const revision = (read: (owner: Owner, input: Record<string, unknown>) => Promis
 export const commandProfilesRevision = revision(async (owner) => (await owner['profiles.list']({})).revisions)
 export const commandSavedRevision = revision(async (owner, { profileId, kind }) => (await owner['saved.list']({ profileId, kind })).revision)
 export const commandHistoryRevision = revision(async (owner, { profileId }) => (await owner['history.list']({ profileId })).revision)
+/** It holds page titles, and a preview shows it without a question. */
 export const commandVisitsRevision = revision(async (owner, { profileId, id, ids }) => {
+  await assertReadable(owner, profileId)
   const named = new Set<unknown>(Array.isArray(ids) ? ids : [id])
   return (await owner['history.list']({ profileId })).pages.filter((page) => named.has(page.id)).map((page) => [page.id, page.title])
 })

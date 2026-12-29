@@ -22,10 +22,13 @@ export function profileFor(store: WebStore, id: string): WebProfile {
   return profile
 }
 
-/** Refuses a profile whose Agent switch is off, unless the person asks: its pages are not for an agent. */
-function readableProfile(store: WebStore, id: string, context: PluginViewCommandContext): void {
+/**
+ * Refuses a profile whose Agent switch is off, unless the person asks: its pages are not for an agent. A revision tells
+ * of them too, in a preview nobody is asked about, and Valley does not say who wants it: it refuses everybody.
+ */
+function readableProfile(store: WebStore, id: string, context?: PluginViewCommandContext): void {
   const { name } = profileFor(store, id)
-  if (!byPerson(context) && !store.assistantMay(id)) throw refused('ACTION_UNAVAILABLE', uiText('surfing.error.assistantOff', { p0: name }))
+  if (!(context && byPerson(context)) && !store.assistantMay(id)) throw refused('ACTION_UNAVAILABLE', uiText('surfing.error.assistantOff', { p0: name }))
 }
 
 async function profileRevision(store: WebStore, profileId: string): Promise<string> {
@@ -85,7 +88,7 @@ const clearHistory = command({
   profiles: true,
   parse: profileInput,
   revision: async ({ store }, { profileId }) => {
-    profileFor(store, profileId)
+    readableProfile(store, profileId)
     const visits = await store.readHistory(profileId)
     return [visits.length, visits[0]?.id ?? null, visits[0]?.ts ?? null]
   },
@@ -119,7 +122,7 @@ const savePage = command({
   profiles: true,
   parse: pageInput,
   revision: async ({ store }, { profileId, kind, url }) => {
-    profileFor(store, profileId)
+    readableProfile(store, profileId)
     await store.ensureProfileLoaded(profileId)
     return store.isSaved(profileId, kind, url)
   },
