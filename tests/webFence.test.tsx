@@ -74,7 +74,7 @@ describe('an embedded Internet shortcut', () => {
     initRuntime(mock.api)
     const element = document.body.appendChild(document.createElement('div'))
     const root = createRoot(element)
-    await act(async () => root.render(<UrlFileView relPath="Links/Site.url" embedded />))
+    await act(async () => root.render(<UrlFileView surfaceId="file" relPath="Links/Site.url" embedded />))
     await waitFor(() => expect(element.querySelector('.web-fence-url')).toHaveTextContent('https://example.com/embed'))
     expect(element.querySelector('.web-fence')!.getAttribute('data-fill')).toBe('true')
     expect(screen.getByRole('button', { name: 'Open in tab' })).toBeInTheDocument()

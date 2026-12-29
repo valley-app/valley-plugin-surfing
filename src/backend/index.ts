@@ -6,7 +6,14 @@ import { registerArchiveReader } from './archives'
 import { registerFetch } from './fetch'
 import { registerDataOwner } from './data'
 import { registerProfileIcons } from './icons'
+import { revisions } from './commands'
 import { KERNEL_ENGINES, createFilterKernel, engineCacheDirectory, nextTurn, readEngine, writeEngine, type EngineManifest, type ListStamp } from './filterKernel'
+
+export {
+  commandFetchUrl, commandHistoryAppend, commandHistoryClear, commandHistoryDelete, commandHistoryList, commandHistoryRetitle, commandHistoryRevision,
+  commandProfilesCreate, commandProfilesDelete, commandProfilesList, commandProfilesPatch, commandProfilesRevision, commandProfilesSet,
+  commandSavedList, commandSavedRevision, commandSavedSet, commandVisitsRevision
+} from './commands'
 
 const profileSchema = z.object({ partition: z.string().max(256), enabled: z.boolean(), rules: z.string().max(64 * 1024), frequencyDays: z.number().int().min(0).max(3650) }).strict()
 const requestSchema = z.object({ partition: z.string().max(256), phase: z.enum(['request', 'response']).optional(), url: z.string().url().max(8192), type: z.string().max(64), method: z.string().max(64), sourceUrl: z.string().max(8192) }).strict()
@@ -235,8 +242,10 @@ export function register(api: PluginBackendApi): () => void {
   const workflow = createWorkflowAdapter(api)
   const offFilters = createFilters(api).register()
   const offArchives = registerArchiveReader(api)
-  const offFetch = registerFetch({ ...api, rpc: { ...api.rpc, handleOperation: workflow.operation } })
-  const offData = registerDataOwner({ ...api, rpc: { ...api.rpc, handleOperation: workflow.operation } })
+  const offFetch = registerFetch(api)
+  const offData = registerDataOwner(api)
   const offIcons = registerProfileIcons(api)
-  return () => { workflow.dispose(); offIcons(); offData(); offFetch(); offArchives(); offFilters() }
+  // Valley makes an operation only of the exports commands run; a revision is asked as the operation of its name.
+  const offRevisions = Object.entries(revisions).map(([method, handler]) => api.rpc.handleOperation(method, handler))
+  return () => { workflow.dispose(); offRevisions.forEach((off) => off()); offIcons(); offData(); offFetch(); offArchives(); offFilters() }
 }

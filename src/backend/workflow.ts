@@ -1,30 +1,15 @@
 import type { PluginBackendApi, PluginBackendOperationContext } from '@valley/plugin-sdk'
 import { registerWorkflowContribution, type WorkflowContributionContract, type WorkflowExecutionRequest, type WorkflowContributionRegistrationOptions } from '@valley/plugin-sdk/workflow'
 import { runtime } from '../../config.json'
+import { commandFetchUrl, commandHistoryList, commandProfilesList, commandSavedList } from './commands'
 
 type Handler = (input: unknown, context: PluginBackendOperationContext) => unknown | Promise<unknown>
-type Binding = { method: string; constants?: Record<string, unknown>; inputProperty?: string; result?: string; wrap: boolean; effect: string }
-const bindings: Record<string, Binding> = {
-  "fetch.url": {
-    "method": "fetch.url",
-    "wrap": true,
-    "effect": "read"
-  },
-  "profiles.list": {
-    "method": "command.profiles.list",
-    "wrap": false,
-    "effect": "read"
-  },
-  "saved.list": {
-    "method": "command.saved.list",
-    "wrap": false,
-    "effect": "read"
-  },
-  "history.list": {
-    "method": "command.history.list",
-    "wrap": false,
-    "effect": "read"
-  }
+type Binding = { constants?: Record<string, unknown>; inputProperty?: string; result?: string; wrap: boolean; effect: string }
+const blocks: Record<string, Binding & { handler: Handler }> = {
+  'fetch.url': { handler: commandFetchUrl, wrap: true, effect: 'read' },
+  'profiles.list': { handler: commandProfilesList, wrap: false, effect: 'read' },
+  'saved.list': { handler: commandSavedList, wrap: false, effect: 'read' },
+  'history.list': { handler: commandHistoryList, wrap: false, effect: 'read' }
 }
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 
@@ -59,24 +44,12 @@ export async function executeWorkflowOperation(binding: Binding, handler: Handle
 }
 
 export function createWorkflowAdapter(api: PluginBackendApi, options: WorkflowContributionRegistrationOptions = {}) {
-  const handlers = new Map<string, Handler>()
-  const operation: PluginBackendApi['rpc']['handleOperation'] = (method, handler) => {
-    handlers.set(method, handler)
-    const off = api.rpc.handleOperation(method, handler)
-    return () => { if (handlers.get(method) === handler) handlers.delete(method); off() }
-  }
-  const local = (method: string, handler: Handler) => { handlers.set(method, handler); return () => { if (handlers.get(method) === handler) handlers.delete(method) } }
-  const run = (method: string, input: unknown, context: PluginBackendOperationContext) => {
-    const handler = handlers.get(method)
-    if (!handler) throw Object.assign(new Error('Workflow backend operation is unavailable'), { code: 'PROVIDER_UNAVAILABLE', fatal: true, transient: false, retryable: false })
-    return handler(input, context)
-  }
   const contract = (runtime.services as unknown as Array<{ id: string; metadata?: { workflow?: WorkflowContributionContract } }>).find(service => service.id === 'workflow.provider')!.metadata!.workflow!
   const contribution = registerWorkflowContribution(api, contract, (request, context) => {
-    const binding = bindings[request.nodeTypeId]
-    if (!binding) throw new Error('Unknown registered Workflow block')
-    return executeWorkflowOperation(binding, (input, scoped) => run(binding.method, input, scoped), request, context)
+    const block = blocks[request.nodeTypeId]
+    if (!block) throw new Error('Unknown registered Workflow block')
+    return executeWorkflowOperation(block, block.handler, request, context)
   }, options)
   void contribution.ready.catch(error => api.rpc.emit?.('workflow.registrationFailed', { message: error instanceof Error ? error.message : String(error) }))
-  return { operation, local, run, ready: contribution.ready, dispose: contribution.dispose, emit: contribution.emit }
+  return { ready: contribution.ready, dispose: contribution.dispose, emit: contribution.emit }
 }

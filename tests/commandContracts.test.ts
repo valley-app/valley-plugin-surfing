@@ -1,21 +1,37 @@
 import { expect, it } from 'vitest'
-import { commandContracts } from './commandContracts'
-import Ajv from 'ajv'
-import { surfingCommandResults } from '../src/commandResults'
+import config from '../config.json'
+import * as backend from '../src/backend'
+import * as plugin from '../src/index'
+import { COMMANDS, inputOf, outputOf } from './mock'
 
-it('publishes distinct typed input and output contracts for every background action', () => {
-  expect(commandContracts).toHaveLength(13)
-  expect(new Set(commandContracts.map(entry => entry.command.id)).size).toBe(commandContracts.length)
-  for (const entry of commandContracts) expect(entry.output({ unexpected: 'not an owner result' }), entry.command.id).toBe(false)
+it('declares each command once, with its handler exported and a strict input and output', () => {
+  expect(COMMANDS).toHaveLength(51)
+  expect(new Set(COMMANDS.map(({ id }) => id)).size).toBe(COMMANDS.length)
+  for (const { id, run, input, revisionMethod, previewMethod, sideEffect } of COMMANDS) {
+    const module = (run.kind === 'view' ? plugin : backend) as unknown as Record<string, unknown>
+    for (const handler of [run.handler, revisionMethod, previewMethod]) if (handler) expect(module[handler], `${id}: ${handler}`).toBeTypeOf('function')
+    expect(Boolean(revisionMethod), id).toBe(sideEffect !== 'read')
+    expect(outputOf(id)({ unexpected: 'not an owner result' }), id).toBe(false)
+    if (input) expect(inputOf(id)({ unexpected: 'not an input' }), id).toBe(false)
+  }
+  expect(COMMANDS.filter(({ run }) => run.kind === 'backend')).toHaveLength(13)
 })
 
-it('publishes strict renderer owner results including empty, false and zero values', () => {
-  expect(Object.keys(surfingCommandResults)).toHaveLength(35)
-  const compiler = new Ajv({ strict: true })
-  for (const [id, schema] of Object.entries(surfingCommandResults)) {
-    const validate = compiler.compile(schema)
-    expect(validate({ unexpected: 'not an owner result' }), id).toBe(false)
+it('takes empty, false and zero values in a result', () => {
+  expect(outputOf('browser-snapshot')({ url: '', title: '', count: 0, text: '', elements: [{ ref: 0, role: '', name: '', value: '', disabled: false, inViewport: false }] })).toBe(true)
+  expect(outputOf('list-saved-pages')({ rows: [], revision: 0 })).toBe(true)
+})
+
+it('names a declared command behind each tool and each preset entry, and asks before the same actions as before', () => {
+  const ids = new Set(COMMANDS.map(({ id }) => id))
+  const writes = COMMANDS.filter(({ id, sideEffect }) => id.startsWith('browser-') && sideEffect !== 'read').map(({ id }) => id).sort()
+  expect(config.tools).toHaveLength(19)
+  for (const { command } of config.tools) expect(ids.has(command), command).toBe(true)
+  const decision = { recommended: 'confirm', 'allow-browsing': 'allow', 'read-only': 'deny' } as Record<string, string>
+  for (const { id, entries } of config.guardPresets.presets) {
+    expect(Object.keys(entries)).toEqual(['commands'])
+    const commands = entries.commands as Record<string, { decision: string }>
+    expect(Object.keys(commands).sort(), id).toEqual([...writes, 'fetch', 'fetch-rendered'].sort())
+    for (const write of writes) expect(commands[write].decision, `${id}: ${write}`).toBe(decision[id])
   }
-  expect(compiler.compile(surfingCommandResults['browser-snapshot'])({ url: '', title: '', count: 0, text: '', elements: [{ ref: 0, role: '', name: '', value: '', disabled: false, inViewport: false }] })).toBe(true)
-  expect(compiler.compile(surfingCommandResults['list-saved-pages'])({ rows: [], revision: 0 })).toBe(true)
 })

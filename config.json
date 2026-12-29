@@ -2,49 +2,20 @@
   "icon": "icon.svg",
   "main": "runtime/index.js",
   "assets": "runtime/assets",
-  "fileViews": {
-    ".url": {
-      "view": "surfing.url",
-      "icon": "globe",
-      "label": "Internet shortcut",
-      "labelKey": "surfing.shortcut.fileType",
-      "editable": true
-    },
-    ".mhtml": {
-      "view": "surfing.mhtml",
-      "icon": "globe",
-      "label": "Saved web page",
-      "labelKey": "surfing.archive.mhtml",
-      "editable": false
-    },
-    ".mht": {
-      "view": "surfing.mhtml",
-      "icon": "globe",
-      "label": "Saved web page",
-      "labelKey": "surfing.archive.mhtml",
-      "editable": false
-    },
-    ".har": {
-      "view": "surfing.har",
-      "icon": "globe",
-      "label": "HTTP archive",
-      "labelKey": "surfing.archive.har",
-      "editable": false
-    }
-  },
-  "indexState": "scoped",
   "keepTabIcon": true,
   "showOnNewTab": true,
+  "fileViews": {
+    ".url": { "view": "valley-app.surfing/file", "icon": "globe", "label": "Internet shortcut", "labelKey": "surfing.shortcut.fileType", "editable": true },
+    ".mhtml": { "view": "valley-app.surfing/file", "icon": "globe", "label": "Saved web page", "labelKey": "surfing.archive.mhtml", "editable": false },
+    ".mht": { "view": "valley-app.surfing/file", "icon": "globe", "label": "Saved web page", "labelKey": "surfing.archive.mhtml", "editable": false },
+    ".har": { "view": "valley-app.surfing/file", "icon": "globe", "label": "HTTP archive", "labelKey": "surfing.archive.har", "editable": false }
+  },
   "uiSlots": {
-    "left_sidebar": "surfing.panel",
-    "main_workspace": "surfing.page"
+    "left_sidebar": { "kind": "frame", "view": "valley-app.surfing/panel" },
+    "main_workspace": { "kind": "frame", "view": "valley-app.surfing/page" }
   },
-  "slotDefaults": {
-    "left_sidebar": {
-      "order": 80
-    }
-  },
-  "settingsView": "surfing.settings",
+  "slotDefaults": { "left_sidebar": { "order": 80 } },
+  "settingsView": "valley-app.surfing/settings",
   "settingsSections": [
     {
       "id": "profiles",
@@ -53,47 +24,63 @@
       "icon": "contact",
       "description": "Each profile is its own cookies, logins and timeline. Open one to rename it, give it a mark, keep it out of the sidebar switcher or clear what it has stored.",
       "descriptionKey": "auto.51208604863c",
-      "storage": [
-        ".valley/plugins/data/surfing/",
-        ".valley/assets/icons/surfing-icon/"
-      ]
+      "storage": [".valley/plugins/data/valley-app.surfing/", ".valley/assets/icons/surfing-icon/"]
     }
   ],
-  "drivers": [
-    "browser",
-    "notes"
-  ],
+  "settingsSchema": {
+    "fields": [
+      { "key": "homepage", "label": "Homepage", "type": "custom", "settingsVisible": false, "schema": { "type": "string" }, "default": "" },
+      {
+        "key": "searchEngine",
+        "label": "Search engine",
+        "type": "custom",
+        "settingsVisible": false,
+        "schema": { "type": "string", "enum": ["google", "bing", "duckduckgo", "baidu", "yahoo"] },
+        "default": "google"
+      },
+      {
+        "key": "openExternalInApp",
+        "label": "Open external links in app",
+        "type": "custom",
+        "settingsVisible": false,
+        "schema": { "type": "boolean" },
+        "default": false
+      },
+      {
+        "key": "openWebsiteOnNewTab",
+        "label": "Open homepage in new tabs",
+        "type": "custom",
+        "settingsVisible": false,
+        "schema": { "type": "boolean" },
+        "default": true
+      },
+      {
+        "key": "activeProfileId",
+        "label": "Active browser profile",
+        "type": "custom",
+        "settingsVisible": false,
+        "schema": { "type": "string" },
+        "default": "default",
+        "readOnly": true,
+        "description": "Owner-managed runtime state; change it through the owning domain operation."
+      }
+    ]
+  },
+  "drivers": ["browser", "notes"],
   "datasets": [
     {
       "id": "profiles",
       "store": "durable",
       "version": 2,
       "title": "Browser profiles",
-      "primaryKey": [
-        "id"
-      ],
+      "primaryKey": ["id"],
       "columns": {
-        "id": {
-          "type": "text"
-        },
-        "name": {
-          "type": "text"
-        },
-        "createdAt": {
-          "type": "integer"
-        },
-        "icon": {
-          "type": "text",
-          "nullable": true
-        },
-        "private": {
-          "type": "boolean",
-          "default": false
-        },
-        "assistant": {
-          "type": "boolean",
-          "default": true
-        }
+        "id": { "type": "text" },
+        "name": { "type": "text" },
+        "createdAt": { "type": "integer" },
+        "icon": { "type": "text", "nullable": true },
+        "private": { "type": "boolean", "default": false },
+        "assistant": { "type": "boolean", "default": true }
       },
       "titleKey": "auto.f7370dcb640c"
     },
@@ -102,22 +89,12 @@
       "store": "durable",
       "version": 1,
       "title": "Profile ad-block settings",
-      "primaryKey": [
-        "profileId"
-      ],
+      "primaryKey": ["profileId"],
       "columns": {
-        "profileId": {
-          "type": "text"
-        },
-        "adblockEnabled": {
-          "type": "boolean"
-        },
-        "adblockRules": {
-          "type": "text"
-        },
-        "adblockFrequency": {
-          "type": "integer"
-        }
+        "profileId": { "type": "text" },
+        "adblockEnabled": { "type": "boolean" },
+        "adblockRules": { "type": "text" },
+        "adblockFrequency": { "type": "integer" }
       },
       "titleKey": "surfing.dataset.profileAdblock"
     },
@@ -126,31 +103,9 @@
       "store": "cache",
       "version": 1,
       "title": "Open browser tabs",
-      "primaryKey": [
-        "id"
-      ],
-      "columns": {
-        "id": {
-          "type": "text"
-        },
-        "url": {
-          "type": "text"
-        },
-        "title": {
-          "type": "text"
-        },
-        "profileId": {
-          "type": "text"
-        }
-      },
-      "indexes": [
-        {
-          "id": "profile",
-          "columns": [
-            "profileId"
-          ]
-        }
-      ],
+      "primaryKey": ["id"],
+      "columns": { "id": { "type": "text" }, "url": { "type": "text" }, "title": { "type": "text" }, "profileId": { "type": "text" } },
+      "indexes": [{ "id": "profile", "columns": ["profileId"] }],
       "titleKey": "auto.78a808ed0237"
     },
     {
@@ -158,35 +113,15 @@
       "store": "durable",
       "version": 1,
       "title": "Browsing history",
-      "primaryKey": [
-        "id"
-      ],
+      "primaryKey": ["id"],
       "columns": {
-        "id": {
-          "type": "text"
-        },
-        "profileId": {
-          "type": "text"
-        },
-        "url": {
-          "type": "text"
-        },
-        "title": {
-          "type": "text"
-        },
-        "ts": {
-          "type": "integer"
-        }
+        "id": { "type": "text" },
+        "profileId": { "type": "text" },
+        "url": { "type": "text" },
+        "title": { "type": "text" },
+        "ts": { "type": "integer" }
       },
-      "indexes": [
-        {
-          "id": "profile_time",
-          "columns": [
-            "profileId",
-            "ts"
-          ]
-        }
-      ],
+      "indexes": [{ "id": "profile_time", "columns": ["profileId", "ts"] }],
       "titleKey": "auto.8c87074ab7ac"
     },
     {
@@ -194,49 +129,17 @@
       "store": "durable",
       "version": 2,
       "title": "Saved pages",
-      "primaryKey": [
-        "profileId",
-        "kind",
-        "url"
-      ],
+      "primaryKey": ["profileId", "kind", "url"],
       "columns": {
-        "profileId": {
-          "type": "text"
-        },
-        "kind": {
-          "type": "text",
-          "enum": [
-            "favorite",
-            "reading"
-          ]
-        },
-        "url": {
-          "type": "text"
-        },
-        "title": {
-          "type": "text"
-        },
-        "ts": {
-          "type": "integer"
-        },
-        "position": {
-          "type": "integer"
-        },
-        "folderId": {
-          "type": "text",
-          "nullable": true
-        }
+        "profileId": { "type": "text" },
+        "kind": { "type": "text", "enum": ["favorite", "reading"] },
+        "url": { "type": "text" },
+        "title": { "type": "text" },
+        "ts": { "type": "integer" },
+        "position": { "type": "integer" },
+        "folderId": { "type": "text", "nullable": true }
       },
-      "indexes": [
-        {
-          "id": "profile_kind_position",
-          "columns": [
-            "profileId",
-            "kind",
-            "position"
-          ]
-        }
-      ],
+      "indexes": [{ "id": "profile_kind_position", "columns": ["profileId", "kind", "position"] }],
       "titleKey": "auto.7f3842d0a2fe"
     },
     {
@@ -244,44 +147,16 @@
       "store": "durable",
       "version": 1,
       "title": "Saved folders",
-      "primaryKey": [
-        "id"
-      ],
+      "primaryKey": ["id"],
       "columns": {
-        "id": {
-          "type": "text"
-        },
-        "profileId": {
-          "type": "text"
-        },
-        "kind": {
-          "type": "text",
-          "enum": [
-            "favorite",
-            "reading"
-          ]
-        },
-        "parentId": {
-          "type": "text",
-          "nullable": true
-        },
-        "name": {
-          "type": "text"
-        },
-        "position": {
-          "type": "integer"
-        }
+        "id": { "type": "text" },
+        "profileId": { "type": "text" },
+        "kind": { "type": "text", "enum": ["favorite", "reading"] },
+        "parentId": { "type": "text", "nullable": true },
+        "name": { "type": "text" },
+        "position": { "type": "integer" }
       },
-      "indexes": [
-        {
-          "id": "profile_kind_position",
-          "columns": [
-            "profileId",
-            "kind",
-            "position"
-          ]
-        }
-      ],
+      "indexes": [{ "id": "profile_kind_position", "columns": ["profileId", "kind", "position"] }],
       "titleKey": "surfing.dataset.savedFolders"
     }
   ],
@@ -291,17 +166,7 @@
       "store": "durable",
       "fromVersion": 1,
       "toVersion": 2,
-      "steps": [
-        {
-          "operation": "add-column",
-          "dataset": "saved_pages",
-          "column": "folderId",
-          "definition": {
-            "type": "text",
-            "nullable": true
-          }
-        }
-      ]
+      "steps": [{ "operation": "add-column", "dataset": "saved_pages", "column": "folderId", "definition": { "type": "text", "nullable": true } }]
     },
     {
       "id": "profile-private-assistant-v2",
@@ -309,90 +174,28 @@
       "fromVersion": 1,
       "toVersion": 2,
       "steps": [
-        {
-          "operation": "drop-column",
-          "dataset": "profiles",
-          "column": "hidden"
-        },
-        {
-          "operation": "add-column",
-          "dataset": "profiles",
-          "column": "private",
-          "definition": {
-            "type": "boolean",
-            "default": false
-          }
-        },
-        {
-          "operation": "add-column",
-          "dataset": "profiles",
-          "column": "assistant",
-          "definition": {
-            "type": "boolean",
-            "default": true
-          }
-        }
+        { "operation": "drop-column", "dataset": "profiles", "column": "hidden" },
+        { "operation": "add-column", "dataset": "profiles", "column": "private", "definition": { "type": "boolean", "default": false } },
+        { "operation": "add-column", "dataset": "profiles", "column": "assistant", "definition": { "type": "boolean", "default": true } }
       ]
     }
   ],
-  "storageInventory": [
-    {
-      "id": "browser-profiles",
-      "kind": "browser-profile",
-      "store": "cache",
-      "driver": "browser"
-    }
-  ],
+  "storageInventory": [{ "id": "browser-profiles", "kind": "browser-profile", "store": "cache", "driver": "browser" }],
+  "permissions": {
+    "browser": { "legacyPartitionPrefixes": ["web-", "web_"] },
+    "network": { "hosts": ["easylist.to", "raw.githubusercontent.com"], "allowUserEndpoints": true },
+    "storage": { "realm": true, "metadata": ["plugins/data/valley-app.surfing", "assets/icons/surfing-icon"] },
+    "largeData": true,
+    "cache": { "namespaces": [{ "id": "fetch", "maxBytes": 8388608 }] },
+    "realm": { "read": "all", "write": "all", "index": true }
+  },
   "provides": [
-    {
-      "id": "agent.toolProvider",
-      "kind": "service",
-      "version": "1.0.0"
-    },
-    {
-      "id": "web.activeContext",
-      "kind": "state",
-      "version": "1.0.0"
-    },
-    {
-      "id": "web.navigator",
-      "kind": "service",
-      "version": "1.0.0"
-    },
-    {
-      "id": "browser.automation",
-      "kind": "service",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.surface",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "metadataPanel.segment",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.details",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.bookmark",
-      "kind": "service",
-      "version": "1.0.0"
-    }
+    { "id": "web.activeContext", "kind": "state", "version": "1.0.0", "whileOpen": true },
+    { "id": "web.navigator", "kind": "service", "version": "1.0.0", "whileOpen": true },
+    { "id": "browser.automation", "kind": "service", "version": "1.0.0", "whileOpen": true },
+    { "id": "workspace.surface", "kind": "extension", "version": "1.0.0", "whileOpen": true }
   ],
-  "consumes": [
-    {
-      "id": "selection.textAction",
-      "kind": "extension",
-      "range": "^1.0.0",
-      "optional": true
-    }
-  ],
+  "consumes": [{ "id": "selection.textAction", "kind": "extension", "range": "^1.0.0", "optional": true }],
   "guardPresets": {
     "schemaVersion": 1,
     "defaultPreset": "recommended",
@@ -400,68 +203,25 @@
       {
         "id": "recommended",
         "label": "Recommended",
-        "version": 2,
+        "version": 3,
         "description": "Reading pages, screenshots and background URL fetches are free; navigating, clicking, typing, opening tabs and fetching in a visible tab confirm first.",
         "descriptionKey": "surfing.guard.recommended",
         "entries": {
-          "tools": {
-            "browser_open_tab": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_switch_tab": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_close_tab": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_navigate": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_back": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_forward": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_reload": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_click": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_type": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_select": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_scroll": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_press_key": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            },
-            "browser_fetch_url": {
-              "decision": "allow"
-            }
-          },
           "commands": {
-            "fetch-rendered": {
-              "decision": "confirm",
-              "allowPreApproval": false
-            }
+            "browser-open-tab": { "decision": "confirm", "allowPreApproval": false },
+            "browser-switch-tab": { "decision": "confirm", "allowPreApproval": false },
+            "browser-close-tab": { "decision": "confirm", "allowPreApproval": false },
+            "browser-navigate": { "decision": "confirm", "allowPreApproval": false },
+            "browser-back": { "decision": "confirm", "allowPreApproval": false },
+            "browser-forward": { "decision": "confirm", "allowPreApproval": false },
+            "browser-reload": { "decision": "confirm", "allowPreApproval": false },
+            "browser-click": { "decision": "confirm", "allowPreApproval": false },
+            "browser-type": { "decision": "confirm", "allowPreApproval": false },
+            "browser-select": { "decision": "confirm", "allowPreApproval": false },
+            "browser-scroll": { "decision": "confirm", "allowPreApproval": false },
+            "browser-press-key": { "decision": "confirm", "allowPreApproval": false },
+            "fetch": { "decision": "allow" },
+            "fetch-rendered": { "decision": "confirm", "allowPreApproval": false }
           }
         }
       },
@@ -469,115 +229,93 @@
         "id": "allow-browsing",
         "label": "Allow browsing",
         "labelKey": "auto.135f8a7fe1ef",
-        "version": 2,
+        "version": 3,
         "description": "Let the assistant browse autonomously — navigate, click, type, open tabs and fetch URLs without confirming each step.",
         "descriptionKey": "surfing.guard.allow-browsing",
         "entries": {
-          "tools": {
-            "browser_open_tab": {
-              "decision": "allow"
-            },
-            "browser_switch_tab": {
-              "decision": "allow"
-            },
-            "browser_close_tab": {
-              "decision": "allow"
-            },
-            "browser_navigate": {
-              "decision": "allow"
-            },
-            "browser_back": {
-              "decision": "allow"
-            },
-            "browser_forward": {
-              "decision": "allow"
-            },
-            "browser_reload": {
-              "decision": "allow"
-            },
-            "browser_click": {
-              "decision": "allow"
-            },
-            "browser_type": {
-              "decision": "allow"
-            },
-            "browser_select": {
-              "decision": "allow"
-            },
-            "browser_scroll": {
-              "decision": "allow"
-            },
-            "browser_press_key": {
-              "decision": "allow"
-            },
-            "browser_fetch_url": {
-              "decision": "allow"
-            }
-          },
           "commands": {
-            "fetch-rendered": {
-              "decision": "allow"
-            }
+            "browser-open-tab": { "decision": "allow" },
+            "browser-switch-tab": { "decision": "allow" },
+            "browser-close-tab": { "decision": "allow" },
+            "browser-navigate": { "decision": "allow" },
+            "browser-back": { "decision": "allow" },
+            "browser-forward": { "decision": "allow" },
+            "browser-reload": { "decision": "allow" },
+            "browser-click": { "decision": "allow" },
+            "browser-type": { "decision": "allow" },
+            "browser-select": { "decision": "allow" },
+            "browser-scroll": { "decision": "allow" },
+            "browser-press-key": { "decision": "allow" },
+            "fetch": { "decision": "allow" },
+            "fetch-rendered": { "decision": "allow" }
           }
         }
       },
       {
         "id": "read-only",
         "label": "Read-only",
-        "version": 2,
+        "version": 3,
         "description": "The assistant can read and screenshot pages and fetch URLs in the background, but never navigate, click, type or open tabs.",
         "descriptionKey": "surfing.guard.read-only",
         "entries": {
-          "tools": {
-            "browser_open_tab": {
-              "decision": "deny"
-            },
-            "browser_switch_tab": {
-              "decision": "deny"
-            },
-            "browser_close_tab": {
-              "decision": "deny"
-            },
-            "browser_navigate": {
-              "decision": "deny"
-            },
-            "browser_back": {
-              "decision": "deny"
-            },
-            "browser_forward": {
-              "decision": "deny"
-            },
-            "browser_reload": {
-              "decision": "deny"
-            },
-            "browser_click": {
-              "decision": "deny"
-            },
-            "browser_type": {
-              "decision": "deny"
-            },
-            "browser_select": {
-              "decision": "deny"
-            },
-            "browser_scroll": {
-              "decision": "deny"
-            },
-            "browser_press_key": {
-              "decision": "deny"
-            },
-            "browser_fetch_url": {
-              "decision": "allow"
-            }
-          },
           "commands": {
-            "fetch-rendered": {
-              "decision": "deny"
-            }
+            "browser-open-tab": { "decision": "deny" },
+            "browser-switch-tab": { "decision": "deny" },
+            "browser-close-tab": { "decision": "deny" },
+            "browser-navigate": { "decision": "deny" },
+            "browser-back": { "decision": "deny" },
+            "browser-forward": { "decision": "deny" },
+            "browser-reload": { "decision": "deny" },
+            "browser-click": { "decision": "deny" },
+            "browser-type": { "decision": "deny" },
+            "browser-select": { "decision": "deny" },
+            "browser-scroll": { "decision": "deny" },
+            "browser-press-key": { "decision": "deny" },
+            "fetch": { "decision": "allow" },
+            "fetch-rendered": { "decision": "deny" }
           }
         }
       }
     ]
   },
+  "tools": [
+    {
+      "command": "browser-list-tabs",
+      "description": "List the Surfing browser tabs the assistant may use, with their public instance ids and browser profiles. Tabs of profiles whose Agent switch is off are not listed."
+    },
+    {
+      "command": "browser-list-profiles",
+      "description": "List the Surfing browser profiles the assistant may use (id, name, private). Each profile keeps its own cookies and logins."
+    },
+    {
+      "command": "browser-open-tab",
+      "description": "Open a URL or search query in a new Surfing tab. Pass profile (a name or id from browser_list_profiles) to use the profile whose login the page needs; without it the tab opens in the active profile, or the first profile the assistant may use."
+    },
+    { "command": "browser-switch-tab", "description": "Bring a Surfing tab to the front." },
+    { "command": "browser-close-tab", "description": "Close a Surfing tab." },
+    { "command": "browser-snapshot", "description": "Read the numbered interactive DOM snapshot for a Surfing tab." },
+    { "command": "browser-read-page", "description": "Read visible page text from a Surfing tab." },
+    { "command": "browser-screenshot", "description": "Capture a Surfing tab screenshot for visual inspection." },
+    { "command": "browser-navigate", "description": "Navigate a Surfing tab to an absolute URL." },
+    { "command": "browser-back", "description": "Go back in a Surfing tab history." },
+    { "command": "browser-forward", "description": "Go forward in a Surfing tab history." },
+    { "command": "browser-reload", "description": "Reload a Surfing tab." },
+    { "command": "browser-click", "description": "Click an element ref from browser_snapshot." },
+    { "command": "browser-type", "description": "Type into an element ref from browser_snapshot." },
+    { "command": "browser-select", "description": "Select an option in a dropdown ref from browser_snapshot." },
+    { "command": "browser-scroll", "description": "Scroll a Surfing tab by a pixel delta." },
+    { "command": "browser-press-key", "description": "Send a key to the focused element in a Surfing tab." },
+    {
+      "command": "fetch",
+      "description": "Fetch a web page or text resource by URL and return its readable content as Markdown. HTML is reduced to the main article with absolute links; JSON, Markdown and plain text pass through. Runs in the background without cookies or a browser profile and appears live in the Surfing sidebar; for a page that needs a login, use browser_open_tab with the profile that is signed in. Long results are paged: pass the reported nextStartIndex as startIndex to continue.",
+      "name": "browser_fetch_url"
+    },
+    {
+      "command": "fetch-rendered",
+      "description": "Load a web page in a visible Surfing tab of a profile the assistant may use and return the rendered content as Markdown. Use it only when browser_fetch_url returns a page that needs JavaScript to show its content; it may need confirmation.",
+      "name": "browser_fetch_rendered"
+    }
+  ],
   "locales": {
     "en": "runtime/locales/en.json",
     "de": "runtime/locales/de.json",
@@ -595,1583 +333,20 @@
         "sha256": "696b8d53c8aa4f12e9040ab6217b2999ec27c6b34dbb9e5a43782f1e1c662e88",
         "target": "backend",
         "memoryPagesMax": 1024,
-        "exports": [
-          "filters_add",
-          "filters_build",
-          "filters_resources",
-          "filters_save",
-          "filters_load",
-          "filters_drop",
-          "filters_request",
-          "filters_cosmetics"
-        ]
+        "exports": ["filters_add", "filters_build", "filters_resources", "filters_save", "filters_load", "filters_drop", "filters_request", "filters_cosmetics"]
       }
     ],
     "services": [
-      {
-        "id": "command.fetch",
-        "version": "1.0.0",
-        "method": "fetch.url",
-        "operation": true,
-        "request": {
-          "type": "object",
-          "properties": {
-            "url": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "url"
-          ],
-          "additionalProperties": false
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "fetch.url",
-            "description": "Fetch an HTTP(S) URL without browser cookies; returns bounded encoded content or an explicit fetch error",
-            "effect": "read",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "url": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 8192
-                }
-              },
-              "required": [
-                "url"
-              ],
-              "additionalProperties": false
-            },
-            "outputSchema": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "url": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "integer",
-                      "minimum": 100,
-                      "maximum": 599
-                    },
-                    "contentType": {
-                      "type": "string"
-                    },
-                    "bytes": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "bodyBase64": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "url",
-                    "status",
-                    "contentType",
-                    "bytes",
-                    "bodyBase64"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "enum": [
-                        "url",
-                        "blocked",
-                        "timeout",
-                        "tooLarge",
-                        "redirect",
-                        "network"
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
-                }
-              ]
-            }
-          }
-        }
-      },
-      {
-        "id": "command.profiles.list",
-        "version": "1.0.0",
-        "method": "command.profiles.list",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "profiles.list",
-            "description": "List browser profiles and their ad-block settings with observed revisions. Incognito data stays in memory.",
-            "effect": "read",
-            "inputSchema": {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "profiles": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "createdAt": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "private": {
-                        "type": "boolean"
-                      },
-                      "assistant": {
-                        "type": "boolean"
-                      },
-                      "icon": {
-                        "type": "string",
-                        "maxLength": 128
-                      },
-                      "adblockEnabled": {
-                        "type": "boolean"
-                      },
-                      "adblockRules": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "adblockFrequency": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 3650
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "createdAt",
-                      "assistant",
-                      "adblockEnabled",
-                      "adblockRules",
-                      "adblockFrequency"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revisions": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                },
-                "browserCleanupDeferred": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  }
-                }
-              },
-              "required": [
-                "profiles",
-                "revisions",
-                "browserCleanupDeferred"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.profiles.set",
-        "version": "1.0.0",
-        "method": "command.profiles.set",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "profiles.set",
-            "description": "Replace the reviewed profile and ad-block configuration atomically. Preserve Incognito and at least one normal profile; deleting profiles removes saved pages and history. Browser partition cleanup is reported as deferred.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profiles": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "createdAt": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "private": {
-                        "type": "boolean"
-                      },
-                      "assistant": {
-                        "type": "boolean"
-                      },
-                      "icon": {
-                        "type": "string",
-                        "maxLength": 128
-                      },
-                      "adblockEnabled": {
-                        "type": "boolean"
-                      },
-                      "adblockRules": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "adblockFrequency": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 3650
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "createdAt",
-                      "assistant",
-                      "adblockEnabled",
-                      "adblockRules",
-                      "adblockFrequency"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "minItems": 2,
-                  "maxItems": 1000
-                },
-                "expected": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "required": [
-                "profiles",
-                "expected"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "profiles": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "createdAt": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "private": {
-                        "type": "boolean"
-                      },
-                      "assistant": {
-                        "type": "boolean"
-                      },
-                      "icon": {
-                        "type": "string",
-                        "maxLength": 128
-                      },
-                      "adblockEnabled": {
-                        "type": "boolean"
-                      },
-                      "adblockRules": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "adblockFrequency": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 3650
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "createdAt",
-                      "assistant",
-                      "adblockEnabled",
-                      "adblockRules",
-                      "adblockFrequency"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revisions": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                },
-                "browserCleanupDeferred": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  }
-                }
-              },
-              "required": [
-                "profiles",
-                "revisions",
-                "browserCleanupDeferred"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.profiles.create",
-        "version": "1.0.0",
-        "method": "command.profiles.create",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "profiles.create",
-            "description": "Create an isolated normal browser profile using the observed profile and ad-block revisions.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 500
-                },
-                "expected": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "required": [
-                "name",
-                "expected"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "profiles": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "createdAt": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "private": {
-                        "type": "boolean"
-                      },
-                      "assistant": {
-                        "type": "boolean"
-                      },
-                      "icon": {
-                        "type": "string",
-                        "maxLength": 128
-                      },
-                      "adblockEnabled": {
-                        "type": "boolean"
-                      },
-                      "adblockRules": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "adblockFrequency": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 3650
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "createdAt",
-                      "assistant",
-                      "adblockEnabled",
-                      "adblockRules",
-                      "adblockFrequency"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revisions": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                },
-                "browserCleanupDeferred": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  }
-                }
-              },
-              "required": [
-                "profiles",
-                "revisions",
-                "browserCleanupDeferred"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.profiles.patch",
-        "version": "1.0.0",
-        "method": "command.profiles.patch",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "profiles.patch",
-            "description": "Change one profile name, icon, Private or Agent switch, or ad-block configuration using both observed revisions.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "patch": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 500
-                    },
-                    "icon": {
-                      "type": "string",
-                      "maxLength": 128
-                    },
-                    "private": {
-                      "type": "boolean"
-                    },
-                    "assistant": {
-                      "type": "boolean"
-                    },
-                    "adblockEnabled": {
-                      "type": "boolean"
-                    },
-                    "adblockRules": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "adblockFrequency": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 3650
-                    }
-                  },
-                  "additionalProperties": false
-                },
-                "expected": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "required": [
-                "id",
-                "patch",
-                "expected"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "profiles": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "createdAt": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "private": {
-                        "type": "boolean"
-                      },
-                      "assistant": {
-                        "type": "boolean"
-                      },
-                      "icon": {
-                        "type": "string",
-                        "maxLength": 128
-                      },
-                      "adblockEnabled": {
-                        "type": "boolean"
-                      },
-                      "adblockRules": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "adblockFrequency": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 3650
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "createdAt",
-                      "assistant",
-                      "adblockEnabled",
-                      "adblockRules",
-                      "adblockFrequency"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revisions": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                },
-                "browserCleanupDeferred": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  }
-                }
-              },
-              "required": [
-                "profiles",
-                "revisions",
-                "browserCleanupDeferred"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.profiles.delete",
-        "version": "1.0.0",
-        "method": "command.profiles.delete",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "profiles.delete",
-            "description": "Delete one normal profile and its saved pages/history using observed revisions. Browser partition cleanup is reported as deferred.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "expected": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "required": [
-                "id",
-                "expected"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "profiles": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "createdAt": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "private": {
-                        "type": "boolean"
-                      },
-                      "assistant": {
-                        "type": "boolean"
-                      },
-                      "icon": {
-                        "type": "string",
-                        "maxLength": 128
-                      },
-                      "adblockEnabled": {
-                        "type": "boolean"
-                      },
-                      "adblockRules": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "adblockFrequency": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 3650
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "createdAt",
-                      "assistant",
-                      "adblockEnabled",
-                      "adblockRules",
-                      "adblockFrequency"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revisions": {
-                  "type": "object",
-                  "properties": {
-                    "profiles": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "adblock": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "profiles",
-                    "adblock"
-                  ],
-                  "additionalProperties": false
-                },
-                "browserCleanupDeferred": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  }
-                }
-              },
-              "required": [
-                "profiles",
-                "revisions",
-                "browserCleanupDeferred"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.saved.list",
-        "version": "1.0.0",
-        "method": "command.saved.list",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "saved.list",
-            "description": "Read a profile favorite or reading list in its saved order with its revision.",
-            "effect": "read",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profileId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "favorite",
-                    "reading"
-                  ]
-                }
-              },
-              "required": [
-                "profileId",
-                "kind"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "pages": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "url": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 8192
-                      },
-                      "title": {
-                        "type": "string",
-                        "maxLength": 8192
-                      },
-                      "ts": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "folderId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "url",
-                      "title",
-                      "ts"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "folders": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500,
-                        "pattern": "\\S"
-                      },
-                      "parentId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revision": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "pages",
-                "folders",
-                "revision"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.saved.set",
-        "version": "1.0.0",
-        "method": "command.saved.set",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "saved.set",
-            "description": "Replace a reviewed favorite or reading list and its folders atomically using its observed revision. Omitted folders keep the stored folders. Private profile lists stay in the UI session.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profileId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "favorite",
-                    "reading"
-                  ]
-                },
-                "pages": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "url": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 8192
-                      },
-                      "title": {
-                        "type": "string",
-                        "maxLength": 8192
-                      },
-                      "ts": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "folderId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "url",
-                      "title",
-                      "ts"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "maxItems": 10000
-                },
-                "folders": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500,
-                        "pattern": "\\S"
-                      },
-                      "parentId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "maxItems": 2000
-                },
-                "expectedRevision": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "profileId",
-                "kind",
-                "pages",
-                "expectedRevision"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "pages": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "url": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 8192
-                      },
-                      "title": {
-                        "type": "string",
-                        "maxLength": 8192
-                      },
-                      "ts": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "folderId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "url",
-                      "title",
-                      "ts"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "folders": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500,
-                        "pattern": "\\S"
-                      },
-                      "parentId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revision": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "pages",
-                "folders",
-                "revision"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.history.list",
-        "version": "1.0.0",
-        "method": "command.history.list",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "history.list",
-            "description": "Read browser history newest first with its observed revision. Private profile history is always empty.",
-            "effect": "read",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profileId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                }
-              },
-              "required": [
-                "profileId"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "pages": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "url": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 8192
-                      },
-                      "title": {
-                        "type": "string",
-                        "maxLength": 8192
-                      },
-                      "ts": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "url",
-                      "title",
-                      "ts"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revision": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "pages",
-                "revision"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.history.clear",
-        "version": "1.0.0",
-        "method": "command.history.clear",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "history.clear",
-            "description": "Clear a profile browsing history using the observed revision; concurrent visits cause a conflict.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profileId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "expectedRevision": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "profileId",
-                "expectedRevision"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "pages": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "url": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 8192
-                      },
-                      "title": {
-                        "type": "string",
-                        "maxLength": 8192
-                      },
-                      "ts": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    },
-                    "required": [
-                      "url",
-                      "title",
-                      "ts"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "revision": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "pages",
-                "revision"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.history.append",
-        "version": "1.0.0",
-        "method": "command.history.append",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "history.append",
-            "description": "Record one HTTP(S) visit with a unique record ID. Incognito visits are never persisted.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profileId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "page": {
-                  "type": "object",
-                  "properties": {
-                    "url": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 8192
-                    },
-                    "title": {
-                      "type": "string",
-                      "maxLength": 8192
-                    },
-                    "ts": {
-                      "type": "number",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "url",
-                    "title",
-                    "ts"
-                  ],
-                  "additionalProperties": false
-                },
-                "id": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                }
-              },
-              "required": [
-                "profileId",
-                "page",
-                "id"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "recorded": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "recorded"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.history.delete",
-        "version": "1.0.0",
-        "method": "command.history.delete",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "history.delete",
-            "description": "Delete the named visits from a profile browsing history; visits the caller did not name stay.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profileId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "ids": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "minItems": 1,
-                  "maxItems": 100000
-                }
-              },
-              "required": [
-                "profileId",
-                "ids"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "deleted": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "deleted"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
-      {
-        "id": "command.history.retitle",
-        "version": "1.0.0",
-        "method": "command.history.retitle",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "history.retitle",
-            "description": "Set the title of one recorded visit once its page has loaded; other visits stay unchanged.",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "profileId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "id": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 256
-                },
-                "title": {
-                  "type": "string",
-                  "maxLength": 8192
-                }
-              },
-              "required": [
-                "profileId",
-                "id",
-                "title"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "updated": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "updated"
-              ],
-              "additionalProperties": false,
-              "$schema": "http://json-schema.org/draft-07/schema#"
-            }
-          }
-        }
-      },
       {
         "id": "workflow.provider",
         "version": "1.0.0",
         "method": "workflow.execute",
         "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
+        "request": { "type": "unknown" },
+        "response": { "type": "unknown" },
         "metadata": {
           "workflow": {
-            "providerId": "surfing",
+            "providerId": "valley-app.surfing",
             "providerVersion": "1.0.0",
             "nodes": [
               {
@@ -2183,22 +358,14 @@
                 "effect": "read",
                 "idempotent": true,
                 "executionMode": "item",
-                "inputs": [
-                  {
-                    "id": "input",
-                    "label": "Input",
-                    "dataType": "json",
-                    "schema": {
-                      "type": "object"
-                    }
-                  }
-                ],
+                "inputs": [{ "id": "input", "label": "Input", "dataType": "json", "schema": { "type": "object" } }],
                 "outputs": [
                   {
                     "id": "output",
                     "label": "Result",
                     "dataType": "json",
                     "schema": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
                       "type": "object",
                       "properties": {
                         "value": {
@@ -2206,90 +373,42 @@
                             {
                               "type": "object",
                               "properties": {
-                                "url": {
-                                  "type": "string"
-                                },
-                                "status": {
-                                  "type": "integer",
-                                  "minimum": 100,
-                                  "maximum": 599
-                                },
-                                "contentType": {
-                                  "type": "string"
-                                },
-                                "bytes": {
-                                  "type": "integer",
-                                  "minimum": 0
-                                },
-                                "bodyBase64": {
-                                  "type": "string"
-                                }
+                                "url": { "type": "string" },
+                                "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+                                "contentType": { "type": "string" },
+                                "bytes": { "type": "integer", "minimum": 0 },
+                                "bodyBase64": { "type": "string" }
                               },
-                              "required": [
-                                "url",
-                                "status",
-                                "contentType",
-                                "bytes",
-                                "bodyBase64"
-                              ],
+                              "required": ["url", "status", "contentType", "bytes", "bodyBase64"],
                               "additionalProperties": false
                             },
                             {
                               "type": "object",
                               "properties": {
-                                "error": {
-                                  "enum": [
-                                    "url",
-                                    "blocked",
-                                    "timeout",
-                                    "tooLarge",
-                                    "redirect",
-                                    "network"
-                                  ]
-                                },
-                                "message": {
-                                  "type": "string"
-                                }
+                                "error": { "enum": ["url", "blocked", "timeout", "tooLarge", "redirect", "network"] },
+                                "message": { "type": "string" }
                               },
-                              "required": [
-                                "error"
-                              ],
+                              "required": ["error"],
                               "additionalProperties": false
                             }
                           ]
                         }
                       },
-                      "required": [
-                        "value"
-                      ],
-                      "additionalProperties": false,
-                      "$schema": "http://json-schema.org/draft-07/schema#"
+                      "required": ["value"],
+                      "additionalProperties": false
                     }
                   }
                 ],
                 "parameterSchema": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
                   "type": "object",
-                  "properties": {
-                    "url": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 8192,
-                      "title": "url",
-                      "ui": {
-                        "control": "text"
-                      }
-                    }
-                  },
-                  "required": [
-                    "url"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
+                  "properties": { "url": { "type": "string", "minLength": 1, "maxLength": 8192, "title": "url", "ui": { "control": "text" } } },
+                  "required": ["url"],
+                  "additionalProperties": false
                 },
-                "inputSchema": {
-                  "type": "object"
-                },
+                "inputSchema": { "type": "object" },
                 "outputSchema": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
                   "type": "object",
                   "properties": {
                     "value": {
@@ -2297,68 +416,31 @@
                         {
                           "type": "object",
                           "properties": {
-                            "url": {
-                              "type": "string"
-                            },
-                            "status": {
-                              "type": "integer",
-                              "minimum": 100,
-                              "maximum": 599
-                            },
-                            "contentType": {
-                              "type": "string"
-                            },
-                            "bytes": {
-                              "type": "integer",
-                              "minimum": 0
-                            },
-                            "bodyBase64": {
-                              "type": "string"
-                            }
+                            "url": { "type": "string" },
+                            "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+                            "contentType": { "type": "string" },
+                            "bytes": { "type": "integer", "minimum": 0 },
+                            "bodyBase64": { "type": "string" }
                           },
-                          "required": [
-                            "url",
-                            "status",
-                            "contentType",
-                            "bytes",
-                            "bodyBase64"
-                          ],
+                          "required": ["url", "status", "contentType", "bytes", "bodyBase64"],
                           "additionalProperties": false
                         },
                         {
                           "type": "object",
                           "properties": {
-                            "error": {
-                              "enum": [
-                                "url",
-                                "blocked",
-                                "timeout",
-                                "tooLarge",
-                                "redirect",
-                                "network"
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
-                            }
+                            "error": { "enum": ["url", "blocked", "timeout", "tooLarge", "redirect", "network"] },
+                            "message": { "type": "string" }
                           },
-                          "required": [
-                            "error"
-                          ],
+                          "required": ["error"],
                           "additionalProperties": false
                         }
                       ]
                     }
                   },
-                  "required": [
-                    "value"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
+                  "required": ["value"],
+                  "additionalProperties": false
                 },
-                "readiness": {
-                  "state": "Available"
-                }
+                "readiness": { "state": "Available" }
               },
               {
                 "id": "profiles.list",
@@ -2369,22 +451,14 @@
                 "effect": "read",
                 "idempotent": true,
                 "executionMode": "item",
-                "inputs": [
-                  {
-                    "id": "input",
-                    "label": "Input",
-                    "dataType": "json",
-                    "schema": {
-                      "type": "object"
-                    }
-                  }
-                ],
+                "inputs": [{ "id": "input", "label": "Input", "dataType": "json", "schema": { "type": "object" } }],
                 "outputs": [
                   {
                     "id": "output",
                     "label": "Result",
                     "dataType": "json",
                     "schema": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
                       "type": "object",
                       "properties": {
                         "profiles": {
@@ -2392,105 +466,38 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 256
-                              },
-                              "name": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 500
-                              },
-                              "createdAt": {
-                                "type": "number",
-                                "minimum": 0
-                              },
-                              "private": {
-                                "type": "boolean"
-                              },
-                              "assistant": {
-                                "type": "boolean"
-                              },
-                              "icon": {
-                                "type": "string",
-                                "maxLength": 128
-                              },
-                              "adblockEnabled": {
-                                "type": "boolean"
-                              },
-                              "adblockRules": {
-                                "type": "string",
-                                "maxLength": 65536
-                              },
-                              "adblockFrequency": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 3650
-                              }
+                              "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+                              "name": { "type": "string", "minLength": 1, "maxLength": 500 },
+                              "createdAt": { "type": "number", "minimum": 0 },
+                              "private": { "type": "boolean" },
+                              "assistant": { "type": "boolean" },
+                              "icon": { "type": "string", "maxLength": 128 },
+                              "adblockEnabled": { "type": "boolean" },
+                              "adblockRules": { "type": "string", "maxLength": 65536 },
+                              "adblockFrequency": { "type": "integer", "minimum": 0, "maximum": 3650 }
                             },
-                            "required": [
-                              "id",
-                              "name",
-                              "createdAt",
-                              "assistant",
-                              "adblockEnabled",
-                              "adblockRules",
-                              "adblockFrequency"
-                            ],
+                            "required": ["id", "name", "createdAt", "assistant", "adblockEnabled", "adblockRules", "adblockFrequency"],
                             "additionalProperties": false
                           }
                         },
                         "revisions": {
                           "type": "object",
-                          "properties": {
-                            "profiles": {
-                              "type": "integer",
-                              "minimum": 0
-                            },
-                            "adblock": {
-                              "type": "integer",
-                              "minimum": 0
-                            }
-                          },
-                          "required": [
-                            "profiles",
-                            "adblock"
-                          ],
+                          "properties": { "profiles": { "type": "integer", "minimum": 0 }, "adblock": { "type": "integer", "minimum": 0 } },
+                          "required": ["profiles", "adblock"],
                           "additionalProperties": false
                         },
-                        "browserCleanupDeferred": {
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          }
-                        }
+                        "browserCleanupDeferred": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 256 } }
                       },
-                      "required": [
-                        "profiles",
-                        "revisions",
-                        "browserCleanupDeferred"
-                      ],
-                      "additionalProperties": false,
-                      "$schema": "http://json-schema.org/draft-07/schema#"
+                      "required": ["profiles", "revisions", "browserCleanupDeferred"],
+                      "additionalProperties": false
                     },
-                    "collection": {
-                      "selector": "$.profiles"
-                    }
+                    "collection": { "selector": "$.profiles" }
                   }
                 ],
-                "parameterSchema": {
-                  "type": "object",
-                  "properties": {},
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
-                },
-                "inputSchema": {
-                  "type": "object"
-                },
+                "parameterSchema": { "$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "properties": {}, "additionalProperties": false },
+                "inputSchema": { "type": "object" },
                 "outputSchema": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
                   "type": "object",
                   "properties": {
                     "profiles": {
@@ -2498,93 +505,32 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          },
-                          "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 500
-                          },
-                          "createdAt": {
-                            "type": "number",
-                            "minimum": 0
-                          },
-                          "private": {
-                            "type": "boolean"
-                          },
-                          "assistant": {
-                            "type": "boolean"
-                          },
-                          "icon": {
-                            "type": "string",
-                            "maxLength": 128
-                          },
-                          "adblockEnabled": {
-                            "type": "boolean"
-                          },
-                          "adblockRules": {
-                            "type": "string",
-                            "maxLength": 65536
-                          },
-                          "adblockFrequency": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 3650
-                          }
+                          "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+                          "name": { "type": "string", "minLength": 1, "maxLength": 500 },
+                          "createdAt": { "type": "number", "minimum": 0 },
+                          "private": { "type": "boolean" },
+                          "assistant": { "type": "boolean" },
+                          "icon": { "type": "string", "maxLength": 128 },
+                          "adblockEnabled": { "type": "boolean" },
+                          "adblockRules": { "type": "string", "maxLength": 65536 },
+                          "adblockFrequency": { "type": "integer", "minimum": 0, "maximum": 3650 }
                         },
-                        "required": [
-                          "id",
-                          "name",
-                          "createdAt",
-                          "assistant",
-                          "adblockEnabled",
-                          "adblockRules",
-                          "adblockFrequency"
-                        ],
+                        "required": ["id", "name", "createdAt", "assistant", "adblockEnabled", "adblockRules", "adblockFrequency"],
                         "additionalProperties": false
                       }
                     },
                     "revisions": {
                       "type": "object",
-                      "properties": {
-                        "profiles": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "adblock": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      },
-                      "required": [
-                        "profiles",
-                        "adblock"
-                      ],
+                      "properties": { "profiles": { "type": "integer", "minimum": 0 }, "adblock": { "type": "integer", "minimum": 0 } },
+                      "required": ["profiles", "adblock"],
                       "additionalProperties": false
                     },
-                    "browserCleanupDeferred": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      }
-                    }
+                    "browserCleanupDeferred": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 256 } }
                   },
-                  "required": [
-                    "profiles",
-                    "revisions",
-                    "browserCleanupDeferred"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
+                  "required": ["profiles", "revisions", "browserCleanupDeferred"],
+                  "additionalProperties": false
                 },
-                "readiness": {
-                  "state": "Available"
-                }
+                "readiness": { "state": "Available" }
               },
               {
                 "id": "saved.list",
@@ -2595,22 +541,14 @@
                 "effect": "read",
                 "idempotent": true,
                 "executionMode": "item",
-                "inputs": [
-                  {
-                    "id": "input",
-                    "label": "Input",
-                    "dataType": "json",
-                    "schema": {
-                      "type": "object"
-                    }
-                  }
-                ],
+                "inputs": [{ "id": "input", "label": "Input", "dataType": "json", "schema": { "type": "object" } }],
                 "outputs": [
                   {
                     "id": "output",
                     "label": "Result",
                     "dataType": "json",
                     "schema": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
                       "type": "object",
                       "properties": {
                         "pages": {
@@ -2618,77 +556,35 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "url": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 8192
-                              },
-                              "title": {
-                                "type": "string",
-                                "maxLength": 8192
-                              },
-                              "ts": {
-                                "type": "number",
-                                "minimum": 0
-                              }
+                              "url": { "type": "string", "minLength": 1, "maxLength": 8192 },
+                              "title": { "type": "string", "maxLength": 8192 },
+                              "ts": { "type": "number", "minimum": 0 }
                             },
-                            "required": [
-                              "url",
-                              "title",
-                              "ts"
-                            ],
+                            "required": ["url", "title", "ts"],
                             "additionalProperties": false
                           }
                         },
-                        "revision": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
+                        "revision": { "type": "integer", "minimum": 0 }
                       },
-                      "required": [
-                        "pages",
-                        "revision"
-                      ],
-                      "additionalProperties": false,
-                      "$schema": "http://json-schema.org/draft-07/schema#"
+                      "required": ["pages", "revision"],
+                      "additionalProperties": false
                     },
-                    "collection": {
-                      "selector": "$.pages"
-                    }
+                    "collection": { "selector": "$.pages" }
                   }
                 ],
                 "parameterSchema": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
                   "type": "object",
                   "properties": {
-                    "profileId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 256,
-                      "title": "profile ID",
-                      "ui": {
-                        "control": "text"
-                      }
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "favorite",
-                        "reading"
-                      ],
-                      "title": "kind"
-                    }
+                    "profileId": { "type": "string", "minLength": 1, "maxLength": 256, "title": "profile ID", "ui": { "control": "text" } },
+                    "kind": { "type": "string", "enum": ["favorite", "reading"], "title": "kind" }
                   },
-                  "required": [
-                    "profileId",
-                    "kind"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
+                  "required": ["profileId", "kind"],
+                  "additionalProperties": false
                 },
-                "inputSchema": {
-                  "type": "object"
-                },
+                "inputSchema": { "type": "object" },
                 "outputSchema": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
                   "type": "object",
                   "properties": {
                     "pages": {
@@ -2696,43 +592,20 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "url": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 8192
-                          },
-                          "title": {
-                            "type": "string",
-                            "maxLength": 8192
-                          },
-                          "ts": {
-                            "type": "number",
-                            "minimum": 0
-                          }
+                          "url": { "type": "string", "minLength": 1, "maxLength": 8192 },
+                          "title": { "type": "string", "maxLength": 8192 },
+                          "ts": { "type": "number", "minimum": 0 }
                         },
-                        "required": [
-                          "url",
-                          "title",
-                          "ts"
-                        ],
+                        "required": ["url", "title", "ts"],
                         "additionalProperties": false
                       }
                     },
-                    "revision": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
+                    "revision": { "type": "integer", "minimum": 0 }
                   },
-                  "required": [
-                    "pages",
-                    "revision"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
+                  "required": ["pages", "revision"],
+                  "additionalProperties": false
                 },
-                "readiness": {
-                  "state": "Available"
-                }
+                "readiness": { "state": "Available" }
               },
               {
                 "id": "history.list",
@@ -2743,22 +616,14 @@
                 "effect": "read",
                 "idempotent": true,
                 "executionMode": "item",
-                "inputs": [
-                  {
-                    "id": "input",
-                    "label": "Input",
-                    "dataType": "json",
-                    "schema": {
-                      "type": "object"
-                    }
-                  }
-                ],
+                "inputs": [{ "id": "input", "label": "Input", "dataType": "json", "schema": { "type": "object" } }],
                 "outputs": [
                   {
                     "id": "output",
                     "label": "Result",
                     "dataType": "json",
                     "schema": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
                       "type": "object",
                       "properties": {
                         "pages": {
@@ -2766,68 +631,32 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "url": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 8192
-                              },
-                              "title": {
-                                "type": "string",
-                                "maxLength": 8192
-                              },
-                              "ts": {
-                                "type": "number",
-                                "minimum": 0
-                              }
+                              "url": { "type": "string", "minLength": 1, "maxLength": 8192 },
+                              "title": { "type": "string", "maxLength": 8192 },
+                              "ts": { "type": "number", "minimum": 0 }
                             },
-                            "required": [
-                              "url",
-                              "title",
-                              "ts"
-                            ],
+                            "required": ["url", "title", "ts"],
                             "additionalProperties": false
                           }
                         },
-                        "revision": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
+                        "revision": { "type": "integer", "minimum": 0 }
                       },
-                      "required": [
-                        "pages",
-                        "revision"
-                      ],
-                      "additionalProperties": false,
-                      "$schema": "http://json-schema.org/draft-07/schema#"
+                      "required": ["pages", "revision"],
+                      "additionalProperties": false
                     },
-                    "collection": {
-                      "selector": "$.pages"
-                    }
+                    "collection": { "selector": "$.pages" }
                   }
                 ],
                 "parameterSchema": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
                   "type": "object",
-                  "properties": {
-                    "profileId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 256,
-                      "title": "profile ID",
-                      "ui": {
-                        "control": "text"
-                      }
-                    }
-                  },
-                  "required": [
-                    "profileId"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
+                  "properties": { "profileId": { "type": "string", "minLength": 1, "maxLength": 256, "title": "profile ID", "ui": { "control": "text" } } },
+                  "required": ["profileId"],
+                  "additionalProperties": false
                 },
-                "inputSchema": {
-                  "type": "object"
-                },
+                "inputSchema": { "type": "object" },
                 "outputSchema": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
                   "type": "object",
                   "properties": {
                     "pages": {
@@ -2835,43 +664,20 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "url": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 8192
-                          },
-                          "title": {
-                            "type": "string",
-                            "maxLength": 8192
-                          },
-                          "ts": {
-                            "type": "number",
-                            "minimum": 0
-                          }
+                          "url": { "type": "string", "minLength": 1, "maxLength": 8192 },
+                          "title": { "type": "string", "maxLength": 8192 },
+                          "ts": { "type": "number", "minimum": 0 }
                         },
-                        "required": [
-                          "url",
-                          "title",
-                          "ts"
-                        ],
+                        "required": ["url", "title", "ts"],
                         "additionalProperties": false
                       }
                     },
-                    "revision": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
+                    "revision": { "type": "integer", "minimum": 0 }
                   },
-                  "required": [
-                    "pages",
-                    "revision"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
+                  "required": ["pages", "revision"],
+                  "additionalProperties": false
                 },
-                "readiness": {
-                  "state": "Available"
-                }
+                "readiness": { "state": "Available" }
               }
             ]
           }
@@ -2881,113 +687,1664 @@
         "id": "workflow.catalog",
         "version": "1.0.0",
         "method": "workflow.catalog",
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
+        "request": { "type": "unknown" },
+        "response": { "type": "unknown" },
         "operation": true
       }
     ],
-    "largeDataOperations": [
-      "workflow.execute"
-    ],
-    "backgroundOperations": [
-      "filter.build"
-    ]
+    "largeDataOperations": ["workflow.execute"],
+    "backgroundOperations": ["filter.build"]
   },
-  "permissions": {
-    "browser": {
-      "legacyPartitionPrefixes": [
-        "web-",
-        "web_"
+  "definitions": {
+    "page": {
+      "type": "object",
+      "properties": { "profileId": { "type": "string" }, "url": { "type": "string" }, "title": { "type": "string" } },
+      "required": ["profileId"],
+      "additionalProperties": false
+    },
+    "file": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "search": { "type": "string" }, "page": { "type": "integer" }, "selected": { "type": ["string", "null"] } },
+      "required": ["path", "search", "page", "selected"],
+      "additionalProperties": false
+    },
+    "detail": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"], "additionalProperties": false },
+    "facts": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "value": { "type": "unknown" }, "readOnly": { "type": "boolean" } },
+        "required": ["id", "label", "value", "readOnly"],
+        "additionalProperties": false
+      }
+    },
+    "profile": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "number", "minimum": 0 },
+        "private": { "type": "boolean" },
+        "assistant": { "type": "boolean" },
+        "icon": { "type": "string", "maxLength": 128 },
+        "adblockEnabled": { "type": "boolean" },
+        "adblockRules": { "type": "string", "maxLength": 65536 },
+        "adblockFrequency": { "type": "integer", "minimum": 0, "maximum": 3650 }
+      },
+      "required": ["id", "name", "createdAt", "assistant", "adblockEnabled", "adblockRules", "adblockFrequency"],
+      "additionalProperties": false
+    },
+    "profileSettings": {
+      "type": "object",
+      "properties": { "profile": { "$ref": "#/definitions/profile" }, "revision": { "type": "string", "pattern": "^[a-f0-9]{64}$(?![\\s\\S])" } },
+      "required": ["profile", "revision"],
+      "additionalProperties": false
+    },
+    "profileInput": {
+      "type": "object",
+      "properties": { "profileId": { "type": "string", "minLength": 1 } },
+      "required": ["profileId"],
+      "additionalProperties": false
+    },
+    "profileOutput": {
+      "type": "object",
+      "properties": { "profileId": { "type": "string", "maxLength": 16384 } },
+      "required": ["profileId"],
+      "additionalProperties": false
+    },
+    "profileRevisions": {
+      "type": "object",
+      "properties": { "profiles": { "type": "integer", "minimum": 0 }, "adblock": { "type": "integer", "minimum": 0 } },
+      "required": ["profiles", "adblock"],
+      "additionalProperties": false
+    },
+    "profiles": {
+      "type": "object",
+      "properties": {
+        "profiles": { "type": "array", "items": { "$ref": "#/definitions/profile" } },
+        "revisions": { "$ref": "#/definitions/profileRevisions" },
+        "browserCleanupDeferred": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 256 } }
+      },
+      "required": ["profiles", "revisions", "browserCleanupDeferred"],
+      "additionalProperties": false
+    },
+    "tabInput": {
+      "type": "object",
+      "properties": { "instanceId": { "type": "string", "minLength": 1 } },
+      "required": ["instanceId"],
+      "additionalProperties": false
+    },
+    "tabOutput": {
+      "type": "object",
+      "properties": { "instanceId": { "type": "string", "maxLength": 16384 } },
+      "required": ["instanceId"],
+      "additionalProperties": false
+    },
+    "browserTabInput": {
+      "type": "object",
+      "properties": { "instanceId": { "type": "string", "description": "Browser tab instanceId", "minLength": 1 } },
+      "required": ["instanceId"],
+      "additionalProperties": false
+    },
+    "browserAction": {
+      "anyOf": [
+        { "type": "object", "properties": { "info": { "type": "string", "maxLength": 16384 } }, "required": ["info"], "additionalProperties": false },
+        { "type": "object", "properties": { "done": { "const": true } }, "required": ["done"], "additionalProperties": false }
       ]
     },
-    "network": {
-      "hosts": [
-        "easylist.to",
-        "raw.githubusercontent.com"
-      ],
-      "allowUserEndpoints": true
+    "fetchInput": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "minLength": 1, "description": "Absolute http(s) URL; http is upgraded to https" },
+        "maxChars": { "type": "integer", "minimum": 500, "maximum": 50000, "description": "Characters to return (default 12000)" },
+        "startIndex": { "type": "integer", "minimum": 0, "description": "Character offset to continue from, as reported by the previous result" }
+      },
+      "required": ["url"],
+      "additionalProperties": false
     },
-    "storage": {
-      "realm": true,
-      "metadata": [
-        "plugins/data/surfing",
-        "assets/icons/surfing-icon"
-      ]
+    "fetched": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "maxLength": 16384 },
+        "title": { "type": "string", "maxLength": 16384 },
+        "status": { "anyOf": [{ "type": "integer", "minimum": 100, "maximum": 599 }, { "type": "null" }] },
+        "contentType": { "type": "string", "maxLength": 16384 },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "mode": { "enum": ["fetch", "rendered"] },
+        "cached": { "type": "boolean" },
+        "startIndex": { "type": "integer", "minimum": 0 },
+        "nextStartIndex": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "totalChars": { "type": "integer", "minimum": 0 },
+        "content": { "type": "string", "maxLength": 50000 },
+        "instanceId": { "type": "string", "maxLength": 16384 }
+      },
+      "required": ["url", "title", "status", "contentType", "bytes", "durationMs", "mode", "cached", "startIndex", "nextStartIndex", "totalChars", "content"],
+      "additionalProperties": false
     },
-    "largeData": true,
-    "cache": {
-      "namespaces": [
-        {
-          "id": "fetch",
-          "maxBytes": 8388608
-        }
-      ]
+    "savedPageInput": {
+      "type": "object",
+      "properties": {
+        "profileId": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["favorite", "reading"] },
+        "url": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" }
+      },
+      "required": ["profileId", "kind", "url"],
+      "additionalProperties": false
+    },
+    "savedPageOutput": {
+      "type": "object",
+      "properties": {
+        "profileId": { "type": "string", "maxLength": 16384 },
+        "kind": { "enum": ["favorite", "reading"] },
+        "url": { "type": "string", "maxLength": 16384 }
+      },
+      "required": ["profileId", "kind", "url"],
+      "additionalProperties": false
+    },
+    "savedPage": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "title": { "type": "string", "maxLength": 8192 },
+        "ts": { "type": "number", "minimum": 0 },
+        "folderId": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["url", "title", "ts"],
+      "additionalProperties": false
+    },
+    "savedFolder": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "saved": {
+      "type": "object",
+      "properties": {
+        "pages": { "type": "array", "items": { "$ref": "#/definitions/savedPage" } },
+        "folders": { "type": "array", "items": { "$ref": "#/definitions/savedFolder" } },
+        "revision": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["pages", "folders", "revision"],
+      "additionalProperties": false
+    },
+    "visit": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "title": { "type": "string", "maxLength": 8192 },
+        "ts": { "type": "number", "minimum": 0 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["url", "title", "ts"],
+      "additionalProperties": false
+    },
+    "history": {
+      "type": "object",
+      "properties": { "pages": { "type": "array", "items": { "$ref": "#/definitions/visit" } }, "revision": { "type": "integer", "minimum": 0 } },
+      "required": ["pages", "revision"],
+      "additionalProperties": false
+    },
+    "fileTarget": {
+      "type": "object",
+      "properties": { "mountId": { "type": "string", "maxLength": 256 }, "generation": { "type": "integer", "minimum": 0 } },
+      "required": ["mountId", "generation"],
+      "additionalProperties": false
+    },
+    "fileQueued": {
+      "type": "object",
+      "properties": { "status": { "const": "queued" }, "target": { "$ref": "#/definitions/fileTarget" }, "action": { "type": "string", "maxLength": 256 } },
+      "required": ["status", "target", "action"],
+      "additionalProperties": false
     }
   },
-  "settingsSchema": {
-    "fields": [
+  "ui": {
+    "views": {
+      "panel": { "export": "PanelView" },
+      "page": { "export": "PageView" },
+      "settings": { "export": "SettingsView" },
+      "file": { "export": "FileView" },
+      "websiteProperties": { "export": "WebsitePropertiesView" },
+      "profileProperties": { "export": "ProfilePropertiesView" }
+    },
+    "state": ["realm", "dateFormat", "timeFormat", "workspace.openMainTabs"],
+    "routes": {
+      "page": { "view": "valley-app.surfing/page", "slot": "main_workspace", "state": { "$ref": "#/definitions/page" } },
+      "file": { "view": "valley-app.surfing/file", "slot": "main_workspace", "state": { "$ref": "#/definitions/file" } },
+      "panel": {
+        "view": "valley-app.surfing/panel",
+        "slot": "left_sidebar",
+        "state": { "type": "object", "properties": { "profileId": { "type": "string" } }, "required": ["profileId"], "additionalProperties": false }
+      }
+    },
+    "bookmarks": [
+      { "id": "page", "slot": "main_workspace", "route": "page", "capture": "page", "description": "Selected item", "descriptionKey": "bookmark.item" },
+      { "id": "file", "slot": "main_workspace", "route": "file", "capture": "file", "description": "Selected item", "descriptionKey": "bookmark.item" },
+      { "id": "panel", "slot": "left_sidebar", "route": "panel", "capture": "panel", "description": "Browser view", "descriptionKey": "bookmark.view" }
+    ],
+    "published": [
       {
-        "key": "homepage",
-        "label": "Homepage",
-        "type": "custom",
-        "settingsVisible": false,
+        "id": "page",
+        "scope": "surface",
         "schema": {
-          "type": "string"
-        },
-        "default": ""
+          "type": "object",
+          "properties": { "title": { "type": "string" }, "itemId": { "type": "string" }, "profileId": { "type": "string" }, "url": { "type": "string" } },
+          "required": ["profileId"],
+          "additionalProperties": false
+        }
       },
       {
-        "key": "searchEngine",
-        "label": "Search engine",
-        "type": "custom",
-        "settingsVisible": false,
+        "id": "file",
+        "scope": "surface",
         "schema": {
-          "type": "string",
-          "enum": [
-            "google",
-            "bing",
-            "duckduckgo",
-            "baidu",
-            "yahoo"
+          "type": "object",
+          "properties": {
+            "itemId": { "type": "string" },
+            "path": { "type": "string" },
+            "search": { "type": "string" },
+            "page": { "type": "number" },
+            "selected": { "type": "union", "anyOf": [{ "type": "string" }, { "type": "null" }] }
+          },
+          "required": ["path", "search", "page", "selected"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "panel",
+        "scope": "surface",
+        "schema": {
+          "type": "object",
+          "properties": { "title": { "type": "string" }, "itemId": { "type": "string" }, "profileId": { "type": "string" } },
+          "required": ["title", "itemId", "profileId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "footer",
+        "scope": "surface",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "object",
+              "properties": {
+                "hostname": { "$ref": "#/definitions/detail" },
+                "connection": { "$ref": "#/definitions/detail" },
+                "title": { "$ref": "#/definitions/detail" },
+                "url": { "$ref": "#/definitions/detail" },
+                "siteName": { "$ref": "#/definitions/detail" },
+                "favicon": {
+                  "type": "object",
+                  "properties": { "text": { "type": "string" }, "imageUrl": { "type": "string" } },
+                  "required": ["text", "imageUrl"],
+                  "additionalProperties": false
+                },
+                "language": { "$ref": "#/definitions/detail" },
+                "profile": { "$ref": "#/definitions/detail" }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": ["items"],
+          "additionalProperties": false
+        }
+      },
+      { "id": "website", "scope": "surface", "schema": { "$ref": "#/definitions/facts" } },
+      { "id": "profile", "scope": "surface", "schema": { "$ref": "#/definitions/facts" } }
+    ],
+    "footerDetails": [
+      {
+        "id": "surfing.details",
+        "label": "Surfing",
+        "labelKey": "manifest.name",
+        "pluginViews": true,
+        "fileExtensions": [".url"],
+        "items": [
+          { "id": "hostname", "label": "Site", "labelKey": "details.hostname", "kind": "text" },
+          { "id": "connection", "label": "Connection", "labelKey": "details.connection", "kind": "badge" },
+          { "id": "title", "label": "Page title", "labelKey": "details.title", "kind": "text" },
+          { "id": "url", "label": "URL", "labelKey": "details.url", "kind": "text" },
+          { "id": "siteName", "label": "Site name", "labelKey": "details.siteName", "kind": "text" },
+          { "id": "favicon", "label": "Favicon", "labelKey": "details.favicon", "kind": "thumbnail" },
+          { "id": "language", "label": "Language", "labelKey": "details.language", "kind": "text" },
+          { "id": "profile", "label": "Browser profile", "labelKey": "details.profile", "kind": "text" }
+        ],
+        "defaultItems": ["hostname", "connection"],
+        "values": { "kind": "published", "id": "footer" }
+      }
+    ],
+    "propertiesSegments": [
+      {
+        "id": "surfing.websiteProperties",
+        "label": "Website metadata",
+        "labelKey": "surfing.metadata.website",
+        "icon": "globe",
+        "pluginSurfaces": ["main_workspace"],
+        "view": "valley-app.surfing/websiteProperties",
+        "values": { "kind": "published", "id": "website" }
+      },
+      {
+        "id": "surfing.profileProperties",
+        "label": "Profile metadata",
+        "labelKey": "surfing.metadata.profile",
+        "icon": "user",
+        "pluginSurfaces": ["main_workspace"],
+        "view": "valley-app.surfing/profileProperties",
+        "values": { "kind": "published", "id": "profile" }
+      }
+    ],
+    "commands": [
+      {
+        "id": "list-profiles",
+        "label": "Surfing: List browser profiles",
+        "labelKey": "surfing.command.listProfiles",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "outputSchema": { "type": "array", "items": { "$ref": "#/definitions/profile" }, "maxItems": 10000 },
+        "run": { "kind": "view", "handler": "listProfilesCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 }
+      },
+      {
+        "id": "read-profile-settings",
+        "label": "Surfing: Read profile and ad-block settings",
+        "labelKey": "surfing.command.readProfileSettings",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": { "schema": { "$ref": "#/definitions/profileInput" } },
+        "outputSchema": { "$ref": "#/definitions/profileSettings" },
+        "run": { "kind": "view", "handler": "readProfileSettingsCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 }
+      },
+      {
+        "id": "patch-profile-settings",
+        "label": "Surfing: Update profile and ad-block settings",
+        "labelKey": "surfing.command.patchProfileSettings",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "profileId": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "expectedRevision": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "patch": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "icon": { "type": "string", "maxLength": 128 },
+                  "private": { "type": "boolean" },
+                  "assistant": { "type": "boolean" },
+                  "adblockEnabled": { "type": "boolean" },
+                  "adblockRules": { "type": "string", "maxLength": 65536 },
+                  "adblockFrequency": { "type": "integer", "minimum": 0, "maximum": 3650 }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "minProperties": 1
+              }
+            },
+            "required": ["profileId", "expectedRevision", "patch"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/profileSettings" },
+        "run": { "kind": "view", "handler": "patchProfileSettingsCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "profileSettingsRevision"
+      },
+      {
+        "id": "create-profile",
+        "label": "Surfing: Create a browser profile",
+        "labelKey": "surfing.command.createProfile",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": { "type": "object", "properties": { "name": { "type": "string", "minLength": 1 } }, "required": ["name"], "additionalProperties": false }
+        },
+        "outputSchema": { "$ref": "#/definitions/profile" },
+        "run": { "kind": "view", "handler": "createProfileCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "createProfileRevision"
+      },
+      {
+        "id": "delete-profile",
+        "label": "Surfing: Delete a browser profile",
+        "labelKey": "surfing.command.deleteProfile",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/profileInput" } },
+        "outputSchema": { "$ref": "#/definitions/profileOutput" },
+        "run": { "kind": "view", "handler": "deleteProfileCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "profileSettingsRevision"
+      },
+      {
+        "id": "clear-history",
+        "label": "Surfing: Clear browser history",
+        "labelKey": "surfing.command.clear-history",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/profileInput" } },
+        "outputSchema": { "$ref": "#/definitions/profileOutput" },
+        "run": { "kind": "view", "handler": "clearHistoryCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "clearHistoryRevision"
+      },
+      {
+        "id": "clear-browser-data",
+        "label": "Surfing: Clear browser data",
+        "labelKey": "surfing.command.clear-browser-data",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/profileInput" } },
+        "outputSchema": { "$ref": "#/definitions/profileOutput" },
+        "run": { "kind": "view", "handler": "clearBrowserDataCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "profileSettingsRevision"
+      },
+      {
+        "id": "read-history",
+        "label": "Surfing: Read browser history",
+        "labelKey": "surfing.command.readHistory",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": { "schema": { "$ref": "#/definitions/profileInput" } },
+        "outputSchema": { "type": "array", "items": { "$ref": "#/definitions/visit" }, "maxItems": 10000 },
+        "run": { "kind": "view", "handler": "readHistoryCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 }
+      },
+      {
+        "id": "save-page",
+        "label": "Surfing: Save a page",
+        "labelKey": "surfing.command.save-page",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/savedPageInput" } },
+        "outputSchema": { "$ref": "#/definitions/savedPageOutput" },
+        "run": { "kind": "view", "handler": "savePageCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "savedPageRevision"
+      },
+      {
+        "id": "remove-page",
+        "label": "Surfing: Remove a saved page",
+        "labelKey": "surfing.command.remove-page",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/savedPageInput" } },
+        "outputSchema": { "$ref": "#/definitions/savedPageOutput" },
+        "run": { "kind": "view", "handler": "removePageCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "savedPageRevision"
+      },
+      {
+        "id": "list-saved-pages",
+        "label": "Surfing: List saved pages",
+        "labelKey": "surfing.command.listSavedPages",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "profileId": { "type": "string", "minLength": 1 },
+              "cursor": { "type": "string" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+            },
+            "required": ["profileId"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "profileId": { "type": "string", "maxLength": 16384 },
+                  "kind": { "enum": ["favorite", "reading"] },
+                  "url": { "type": "string", "maxLength": 16384 },
+                  "title": { "type": "string", "maxLength": 16384 },
+                  "ts": { "type": "integer", "minimum": 0 },
+                  "position": { "type": "integer", "minimum": 0 },
+                  "folderId": { "anyOf": [{ "type": "string", "maxLength": 16384 }, { "type": "null" }] }
+                },
+                "required": ["profileId", "kind", "url", "title", "ts", "position", "folderId"],
+                "additionalProperties": false
+              },
+              "maxItems": 1000
+            },
+            "revisions": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "maxItems": 1000 },
+            "cursor": { "type": "string", "maxLength": 16384 },
+            "revision": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["rows", "revision"],
+          "additionalProperties": false
+        },
+        "run": { "kind": "view", "handler": "listSavedPagesCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 }
+      },
+      {
+        "id": "open",
+        "label": "Surfing: Open a website in a new tab",
+        "labelKey": "auto.e4ab509cac59",
+        "paletteSafe": true,
+        "sideEffect": "write",
+        "input": {
+          "schema": { "type": "object", "properties": { "url": { "type": "string" } }, "additionalProperties": false },
+          "cli": { "positional": ["url"], "joined": "url" }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "maxLength": 16384 },
+            "url": { "type": "string", "maxLength": 16384 },
+            "title": { "type": "string", "maxLength": 16384 }
+          },
+          "required": ["instanceId", "url"],
+          "additionalProperties": false
+        },
+        "run": { "kind": "view", "handler": "openCommand" },
+        "recovery": "non-replayable",
+        "menu": false,
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "openRevision",
+        "textMethod": "openText"
+      },
+      {
+        "id": "list",
+        "label": "Surfing: list open tabs",
+        "labelKey": "auto.f5734ca3ccaf",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "tabs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "instanceId": { "type": "string", "maxLength": 16384 },
+                  "url": { "type": "string", "maxLength": 16384 },
+                  "title": { "type": "string", "maxLength": 16384 },
+                  "profileId": { "type": "string", "maxLength": 16384 }
+                },
+                "required": ["instanceId", "url", "title", "profileId"],
+                "additionalProperties": false
+              },
+              "maxItems": 10000
+            }
+          },
+          "required": ["tabs"],
+          "additionalProperties": false
+        },
+        "usage": "surfing list",
+        "run": { "kind": "view", "handler": "listCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "textMethod": "listText"
+      },
+      {
+        "id": "switch",
+        "label": "Surfing: Reveal a browser tab",
+        "labelKey": "auto.f135c4de2eb1",
+        "paletteSafe": false,
+        "sideEffect": "execute",
+        "input": { "schema": { "$ref": "#/definitions/tabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": { "$ref": "#/definitions/tabOutput" },
+        "run": { "kind": "view", "handler": "switchCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "tabRevision",
+        "textMethod": "switchText"
+      },
+      {
+        "id": "close",
+        "label": "Surfing: Close a browser tab",
+        "labelKey": "auto.09b21c342d80",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/tabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": { "$ref": "#/definitions/tabOutput" },
+        "run": { "kind": "view", "handler": "closeCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "tabRevision",
+        "textMethod": "closeText"
+      },
+      {
+        "id": "clip",
+        "label": "Surfing: Clip page to Markdown…",
+        "labelKey": "auto.72f4410a7ff5",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1 },
+              "collision": { "type": "string", "enum": ["keep-both", "overwrite", "cancel"], "default": "keep-both" }
+            },
+            "required": ["instanceId"],
+            "additionalProperties": false
+          },
+          "cli": { "positional": ["instanceId"], "flags": { "collision": "collision" } }
+        },
+        "outputSchema": {
+          "anyOf": [
+            { "type": "object", "properties": { "cancelled": { "const": true } }, "required": ["cancelled"], "additionalProperties": false },
+            {
+              "type": "object",
+              "properties": {
+                "relPath": { "type": "string", "maxLength": 16384 },
+                "url": { "type": "string", "maxLength": 16384 },
+                "title": { "type": "string", "maxLength": 16384 }
+              },
+              "required": ["relPath", "url", "title"],
+              "additionalProperties": false
+            }
           ]
         },
-        "default": "google"
+        "usage": "surfing clip <instanceId> [--collision keep-both|overwrite|cancel]",
+        "run": { "kind": "view", "handler": "clipCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "revisionMethod": "clipRevision",
+        "textMethod": "clipText",
+        "previewMethod": "clipPreview"
       },
       {
-        "key": "openExternalInApp",
-        "label": "Open external links in app",
-        "type": "custom",
-        "settingsVisible": false,
-        "schema": {
-          "type": "boolean"
+        "id": "fetch",
+        "label": "Surfing: Fetch a web page as Markdown",
+        "labelKey": "surfing.command.fetch",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": {
+          "schema": { "$ref": "#/definitions/fetchInput" },
+          "cli": { "positional": ["url"], "flags": { "max-chars": "maxChars", "start-index": "startIndex" } }
         },
-        "default": false
+        "outputSchema": { "$ref": "#/definitions/fetched" },
+        "usage": "surfing fetch <url> [--max-chars N] [--start-index N]",
+        "run": { "kind": "view", "handler": "fetchCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 60000,
+        "textMethod": "fetchText",
+        "description": "Fetch a web page or text resource by URL and return its readable content as Markdown. HTML is reduced to the main article with absolute links; JSON, Markdown and plain text pass through. Runs in the background without cookies or a browser profile and appears live in the Surfing sidebar; for a page that needs a login, use browser_open_tab with the profile that is signed in. Long results are paged: pass the reported nextStartIndex as startIndex to continue."
       },
       {
-        "key": "openWebsiteOnNewTab",
-        "label": "Open homepage in new tabs",
-        "type": "custom",
-        "settingsVisible": false,
-        "schema": {
-          "type": "boolean"
+        "id": "fetch-rendered",
+        "label": "Surfing: Fetch a rendered web page in a visible tab",
+        "labelKey": "surfing.command.fetch-rendered",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": { "$ref": "#/definitions/fetchInput" },
+          "cli": { "positional": ["url"], "flags": { "max-chars": "maxChars", "start-index": "startIndex" } }
         },
-        "default": true
+        "outputSchema": { "$ref": "#/definitions/fetched" },
+        "usage": "surfing fetch-rendered <url> [--max-chars N] [--start-index N]",
+        "run": { "kind": "view", "handler": "fetchRenderedCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 90000,
+        "revisionMethod": "fetchRenderedRevision",
+        "textMethod": "fetchText",
+        "description": "Load a web page in a visible Surfing tab of a profile the assistant may use and return the rendered content as Markdown. Use it only when browser_fetch_url returns a page that needs JavaScript to show its content; it may need confirmation."
       },
       {
-        "key": "activeProfileId",
-        "label": "Active browser profile",
-        "type": "custom",
-        "settingsVisible": false,
-        "schema": {
-          "type": "string"
+        "id": "file-view-inspect",
+        "label": "Surfing: Inspect a shortcut or offline archive",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "target": { "$ref": "#/definitions/fileTarget" } },
+            "required": ["target"],
+            "additionalProperties": false
+          }
         },
-        "default": "default",
-        "readOnly": true,
-        "description": "Owner-managed runtime state; change it through the owning domain operation."
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "target": { "$ref": "#/definitions/fileTarget" },
+            "filePath": { "type": "string", "maxLength": 32768 },
+            "revision": { "type": "string", "maxLength": 256 },
+            "view": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "const": "shortcut" },
+                    "loading": { "type": "boolean" },
+                    "saving": { "type": "boolean" },
+                    "prepared": { "type": "boolean" },
+                    "draft": { "type": "string", "maxLength": 32768 },
+                    "savedUrl": { "type": "string", "maxLength": 32768 },
+                    "editorRevision": { "type": "integer", "minimum": 0 },
+                    "dirty": { "type": "boolean" },
+                    "uncertain": { "type": "boolean" }
+                  },
+                  "required": ["kind", "loading", "saving", "prepared", "draft", "savedUrl", "editorRevision", "dirty", "uncertain"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "const": "mhtml" },
+                    "loading": { "type": "boolean" },
+                    "error": { "anyOf": [{ "type": "string", "maxLength": 65536 }, { "type": "null" }] },
+                    "documentRevision": { "type": "integer", "minimum": 0 },
+                    "anchors": { "type": "array", "maxItems": 1000, "items": { "type": "string", "maxLength": 65536 } },
+                    "currentAnchor": { "anyOf": [{ "type": "string", "maxLength": 65536 }, { "type": "null" }] }
+                  },
+                  "required": ["kind", "loading", "error", "documentRevision", "anchors", "currentAnchor"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "const": "har" },
+                    "loading": { "type": "boolean" },
+                    "error": { "anyOf": [{ "type": "string", "maxLength": 65536 }, { "type": "null" }] },
+                    "documentRevision": { "type": "integer", "minimum": 0 },
+                    "search": { "type": "string", "maxLength": 65536 },
+                    "page": { "type": "integer", "minimum": 0 },
+                    "pageCount": { "type": "integer", "minimum": 1 },
+                    "selected": { "anyOf": [{ "type": "string", "maxLength": 65536 }, { "type": "null" }] },
+                    "requests": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": { "type": "string", "maxLength": 65536 },
+                          "index": { "type": "integer", "minimum": 0 },
+                          "method": { "type": "string", "maxLength": 65536 },
+                          "url": { "type": "string", "maxLength": 65536 },
+                          "status": { "type": "number" }
+                        },
+                        "required": ["key", "index", "method", "url", "status"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["kind", "loading", "error", "documentRevision", "search", "page", "pageCount", "selected", "requests"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": ["target", "filePath", "revision", "view"],
+          "additionalProperties": false
+        },
+        "run": { "kind": "view", "handler": "fileViewInspectCommand" },
+        "recovery": "observational",
+        "idempotent": true,
+        "limits": { "requestBytes": 131072, "responseBytes": 131072 },
+        "labelKey": "surfing.command.file-view-inspect",
+        "description": "Read what one mounted .url, .mhtml or .har view shows, with the revision its control and save commands need."
+      },
+      {
+        "id": "file-view-control",
+        "label": "Surfing: Control a shortcut or offline archive",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "target": { "$ref": "#/definitions/fileTarget" },
+              "expectedRevision": { "type": "string", "maxLength": 256 },
+              "action": {
+                "oneOf": [
+                  { "type": "object", "properties": { "type": { "const": "reload" } }, "required": ["type"], "additionalProperties": false },
+                  { "type": "object", "properties": { "type": { "const": "previous" } }, "required": ["type"], "additionalProperties": false },
+                  { "type": "object", "properties": { "type": { "const": "next" } }, "required": ["type"], "additionalProperties": false },
+                  {
+                    "type": "object",
+                    "properties": { "type": { "const": "draft" }, "value": { "type": "string", "maxLength": 32768 } },
+                    "required": ["type", "value"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "type": { "const": "search" }, "value": { "type": "string", "maxLength": 65536 } },
+                    "required": ["type", "value"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "type": { "const": "select" }, "value": { "type": "string", "maxLength": 65536 } },
+                    "required": ["type", "value"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "type": { "const": "anchor" }, "value": { "type": "string", "maxLength": 65536 } },
+                    "required": ["type", "value"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["target", "expectedRevision", "action"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/fileQueued" },
+        "run": { "kind": "view", "handler": "fileViewControlCommand" },
+        "revisionRequirements": [
+          {
+            "argument": "expectedRevision",
+            "inspectionCommand": "valley-app.surfing:file-view-inspect",
+            "description": "Exact mounted raw shortcut draft, archive generation and HAR selection/page or MHTML anchors."
+          }
+        ],
+        "recovery": "non-replayable",
+        "idempotent": false,
+        "limits": { "requestBytes": 131072, "responseBytes": 131072 },
+        "revisionMethod": "fileViewRevision",
+        "labelKey": "surfing.command.file-view-control",
+        "description": "Reload one mounted .url, .mhtml or .har view, change its draft or search, turn its page or select an entry. It saves no file."
+      },
+      {
+        "id": "file-view-save",
+        "label": "Surfing: Save an open shortcut",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "target": { "$ref": "#/definitions/fileTarget" },
+              "expectedRevision": { "type": "string", "maxLength": 256 },
+              "action": { "type": "object", "properties": { "type": { "const": "save" } }, "required": ["type"], "additionalProperties": false }
+            },
+            "required": ["target", "expectedRevision", "action"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/fileQueued" },
+        "run": { "kind": "view", "handler": "fileViewControlCommand" },
+        "revisionRequirements": [
+          {
+            "argument": "expectedRevision",
+            "inspectionCommand": "valley-app.surfing:file-view-inspect",
+            "description": "Exact mounted raw shortcut draft, archive generation and HAR selection/page or MHTML anchors."
+          }
+        ],
+        "recovery": "non-replayable",
+        "idempotent": false,
+        "limits": { "requestBytes": 131072, "responseBytes": 131072 },
+        "revisionMethod": "fileViewRevision",
+        "labelKey": "surfing.command.file-view-save",
+        "description": "Save the draft address of one mounted .url view to its file."
+      },
+      {
+        "id": "browser-list-tabs",
+        "label": "Surfing: List browser tabs",
+        "labelKey": "surfing.command.browser-list-tabs",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": { "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false } },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "tabs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "instanceId": { "type": "string", "maxLength": 16384 },
+                  "url": { "type": "string", "maxLength": 16384 },
+                  "title": { "type": "string", "maxLength": 16384 },
+                  "profileId": { "type": "string", "maxLength": 16384 },
+                  "profile": { "type": "string", "maxLength": 16384 }
+                },
+                "required": ["instanceId", "url", "title", "profileId", "profile"],
+                "additionalProperties": false
+              },
+              "maxItems": 10000
+            }
+          },
+          "required": ["tabs"],
+          "additionalProperties": false
+        },
+        "usage": "surfing browser-list-tabs",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "description": "List the Surfing browser tabs the assistant may use, with their public instance ids and browser profiles. Tabs of profiles whose Agent switch is off are not listed."
+      },
+      {
+        "id": "browser-list-profiles",
+        "label": "Surfing: List the browser profiles the assistant may use",
+        "labelKey": "surfing.command.browser-list-profiles",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": { "schema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false } },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "profiles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "maxLength": 16384 },
+                  "name": { "type": "string", "maxLength": 16384 },
+                  "private": { "type": "boolean" }
+                },
+                "required": ["id", "name", "private"],
+                "additionalProperties": false
+              },
+              "maxItems": 1000
+            }
+          },
+          "required": ["profiles"],
+          "additionalProperties": false
+        },
+        "usage": "surfing browser-list-profiles",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "description": "List the Surfing browser profiles the assistant may use (id, name, private). Each profile keeps its own cookies and logins."
+      },
+      {
+        "id": "browser-open-tab",
+        "label": "Surfing: Open a URL in a new browser tab",
+        "labelKey": "surfing.command.browser-open-tab",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "url": { "type": "string", "description": "URL or search query" },
+              "profile": { "type": "string", "description": "Browser profile name or id (optional)" }
+            },
+            "required": ["url"],
+            "additionalProperties": false
+          },
+          "cli": { "flags": { "url": "url", "profile": "profile" } }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "maxLength": 16384 },
+            "url": { "type": "string", "maxLength": 16384 },
+            "title": { "type": "string", "maxLength": 16384 },
+            "profileId": { "type": "string", "maxLength": 16384 },
+            "profile": { "type": "string", "maxLength": 16384 }
+          },
+          "required": ["instanceId", "url", "profileId", "profile"],
+          "additionalProperties": false
+        },
+        "usage": "surfing browser-open-tab --url <url> [--profile <profile>]",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserOpenTabRevision",
+        "description": "Open a URL or search query in a new Surfing tab. Pass profile (a name or id from browser_list_profiles) to use the profile whose login the page needs; without it the tab opens in the active profile, or the first profile the assistant may use."
+      },
+      {
+        "id": "browser-switch-tab",
+        "label": "Surfing: Reveal a browser tab",
+        "labelKey": "surfing.command.browser-switch-tab",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-switch-tab <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Bring a Surfing tab to the front."
+      },
+      {
+        "id": "browser-close-tab",
+        "label": "Surfing: Close a browser tab",
+        "labelKey": "surfing.command.browser-close-tab",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-close-tab <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Close a Surfing tab."
+      },
+      {
+        "id": "browser-snapshot",
+        "label": "Surfing: Read the interactive page snapshot",
+        "labelKey": "surfing.command.browser-snapshot",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "url": { "type": "string", "maxLength": 16384 },
+            "title": { "type": "string", "maxLength": 16384 },
+            "count": { "type": "integer", "minimum": 0 },
+            "text": { "type": "string", "maxLength": 1048576 },
+            "elements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ref": { "type": "integer", "minimum": 0 },
+                  "role": { "type": "string", "maxLength": 16384 },
+                  "name": { "type": "string", "maxLength": 16384 },
+                  "value": { "type": "string", "maxLength": 16384 },
+                  "disabled": { "type": "boolean" },
+                  "inViewport": { "type": "boolean" }
+                },
+                "required": ["ref", "role", "name"],
+                "additionalProperties": false
+              },
+              "maxItems": 10000
+            }
+          },
+          "required": ["url", "title", "count", "text", "elements"],
+          "additionalProperties": false
+        },
+        "usage": "surfing browser-snapshot <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "description": "Read the numbered interactive DOM snapshot for a Surfing tab."
+      },
+      {
+        "id": "browser-read-page",
+        "label": "Surfing: Read visible page text",
+        "labelKey": "surfing.command.browser-read-page",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": {
+          "type": "object",
+          "properties": { "text": { "type": "string", "maxLength": 1048576 } },
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "usage": "surfing browser-read-page <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "description": "Read visible page text from a Surfing tab."
+      },
+      {
+        "id": "browser-screenshot",
+        "label": "Surfing: Capture a page screenshot",
+        "labelKey": "surfing.command.browser-screenshot",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": {
+          "type": "object",
+          "properties": { "dataBase64": { "type": "string", "maxLength": 16777216 }, "mime": { "enum": ["image/png", "image/jpeg", "image/webp"] } },
+          "required": ["dataBase64", "mime"],
+          "additionalProperties": false
+        },
+        "usage": "surfing browser-screenshot <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "observational",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "description": "Capture a Surfing tab screenshot for visual inspection."
+      },
+      {
+        "id": "browser-navigate",
+        "label": "Surfing: Navigate a browser tab",
+        "labelKey": "surfing.command.browser-navigate",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "instanceId": { "type": "string", "description": "Browser tab instanceId", "minLength": 1 },
+              "url": { "type": "string", "description": "Absolute URL" }
+            },
+            "required": ["instanceId", "url"],
+            "additionalProperties": false
+          },
+          "cli": { "positional": ["instanceId"], "flags": { "url": "url" } }
+        },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-navigate <instanceId> --url <url>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Navigate a Surfing tab to an absolute URL."
+      },
+      {
+        "id": "browser-back",
+        "label": "Surfing: Go back in a browser tab",
+        "labelKey": "surfing.command.browser-back",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-back <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Go back in a Surfing tab history."
+      },
+      {
+        "id": "browser-forward",
+        "label": "Surfing: Go forward in a browser tab",
+        "labelKey": "surfing.command.browser-forward",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-forward <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Go forward in a Surfing tab history."
+      },
+      {
+        "id": "browser-reload",
+        "label": "Surfing: Reload a browser tab",
+        "labelKey": "surfing.command.browser-reload",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": { "schema": { "$ref": "#/definitions/browserTabInput" }, "cli": { "positional": ["instanceId"] } },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-reload <instanceId>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Reload a Surfing tab."
+      },
+      {
+        "id": "browser-click",
+        "label": "Surfing: Click a page element",
+        "labelKey": "surfing.command.browser-click",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "instanceId": { "type": "string", "description": "Browser tab instanceId", "minLength": 1 }, "ref": { "type": "number" } },
+            "required": ["instanceId", "ref"],
+            "additionalProperties": false
+          },
+          "cli": { "positional": ["instanceId"], "flags": { "ref": "ref" } }
+        },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-click <instanceId> --ref <ref>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Click an element ref from browser_snapshot."
+      },
+      {
+        "id": "browser-type",
+        "label": "Surfing: Type into a page element",
+        "labelKey": "surfing.command.browser-type",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "instanceId": { "type": "string", "description": "Browser tab instanceId", "minLength": 1 },
+              "ref": { "type": "number" },
+              "text": { "type": "string", "description": "Text to type" },
+              "submit": { "type": "boolean" }
+            },
+            "required": ["instanceId", "ref", "text"],
+            "additionalProperties": false
+          },
+          "cli": { "positional": ["instanceId"], "flags": { "ref": "ref", "text": "text", "submit": "submit" } }
+        },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-type <instanceId> --ref <ref> --text <text> [--submit]",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Type into an element ref from browser_snapshot."
+      },
+      {
+        "id": "browser-select",
+        "label": "Surfing: Select a dropdown option",
+        "labelKey": "surfing.command.browser-select",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "instanceId": { "type": "string", "description": "Browser tab instanceId", "minLength": 1 },
+              "ref": { "type": "number" },
+              "value": { "type": "string", "description": "Option value" }
+            },
+            "required": ["instanceId", "ref", "value"],
+            "additionalProperties": false
+          },
+          "cli": { "positional": ["instanceId"], "flags": { "ref": "ref", "value": "value" } }
+        },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-select <instanceId> --ref <ref> --value <value>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Select an option in a dropdown ref from browser_snapshot."
+      },
+      {
+        "id": "browser-scroll",
+        "label": "Surfing: Scroll a browser tab",
+        "labelKey": "surfing.command.browser-scroll",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "instanceId": { "type": "string", "description": "Browser tab instanceId", "minLength": 1 },
+              "dx": { "type": "number" },
+              "dy": { "type": "number" }
+            },
+            "required": ["instanceId"],
+            "additionalProperties": false
+          },
+          "cli": { "positional": ["instanceId"], "flags": { "dx": "dx", "dy": "dy" } }
+        },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-scroll <instanceId> [--dx <dx>] [--dy <dy>]",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Scroll a Surfing tab by a pixel delta."
+      },
+      {
+        "id": "browser-press-key",
+        "label": "Surfing: Press a key in a browser tab",
+        "labelKey": "surfing.command.browser-press-key",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "instanceId": { "type": "string", "description": "Browser tab instanceId", "minLength": 1 },
+              "key": { "type": "string", "description": "Key name" }
+            },
+            "required": ["instanceId", "key"],
+            "additionalProperties": false
+          },
+          "cli": { "positional": ["instanceId"], "flags": { "key": "key" } }
+        },
+        "outputSchema": { "$ref": "#/definitions/browserAction" },
+        "usage": "surfing browser-press-key <instanceId> --key <key>",
+        "run": { "kind": "view", "handler": "browserCommand" },
+        "recovery": "non-replayable",
+        "limits": { "requestBytes": 1048576, "responseBytes": 16777216 },
+        "timeoutMs": 120000,
+        "revisionMethod": "browserTabRevision",
+        "description": "Send a key to the focused element in a Surfing tab."
+      },
+      {
+        "id": "fetch.url",
+        "label": "Surfing: Fetch a URL without cookies",
+        "description": "Fetch an HTTP(S) URL without browser cookies; returns bounded encoded content or an explicit fetch error",
+        "sideEffect": "read",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "url": { "type": "string", "minLength": 1, "maxLength": 8192 } },
+            "required": ["url"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "url": { "type": "string" },
+                "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+                "contentType": { "type": "string" },
+                "bytes": { "type": "integer", "minimum": 0 },
+                "bodyBase64": { "type": "string" }
+              },
+              "required": ["url", "status", "contentType", "bytes", "bodyBase64"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": { "error": { "enum": ["url", "blocked", "timeout", "tooLarge", "redirect", "network"] }, "message": { "type": "string" } },
+              "required": ["error"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "run": { "kind": "backend", "handler": "commandFetchUrl" },
+        "labelKey": "surfing.command.fetch.url"
+      },
+      {
+        "id": "profiles.list",
+        "label": "Surfing: List stored profiles",
+        "description": "List browser profiles and their ad-block settings with observed revisions. Incognito data stays in memory.",
+        "sideEffect": "read",
+        "paletteSafe": false,
+        "input": { "schema": { "type": "object", "properties": {}, "additionalProperties": false } },
+        "outputSchema": { "$ref": "#/definitions/profiles" },
+        "run": { "kind": "backend", "handler": "commandProfilesList" },
+        "labelKey": "surfing.command.profiles.list"
+      },
+      {
+        "id": "profiles.set",
+        "label": "Surfing: Replace all profiles",
+        "description": "Replace the reviewed profile and ad-block configuration atomically. Preserve Incognito and at least one normal profile; deleting profiles removes saved pages and history. Browser partition cleanup is reported as deferred.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "profiles": { "type": "array", "items": { "$ref": "#/definitions/profile" }, "minItems": 2, "maxItems": 1000 },
+              "expected": { "$ref": "#/definitions/profileRevisions" }
+            },
+            "required": ["profiles", "expected"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/profiles" },
+        "run": { "kind": "backend", "handler": "commandProfilesSet" },
+        "revisionMethod": "commandProfilesRevision",
+        "labelKey": "surfing.command.profiles.set"
+      },
+      {
+        "id": "profiles.create",
+        "label": "Surfing: Create a stored profile",
+        "description": "Create an isolated normal browser profile using the observed profile and ad-block revisions.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 500 }, "expected": { "$ref": "#/definitions/profileRevisions" } },
+            "required": ["name", "expected"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/profiles" },
+        "run": { "kind": "backend", "handler": "commandProfilesCreate" },
+        "revisionMethod": "commandProfilesRevision",
+        "labelKey": "surfing.command.profiles.create"
+      },
+      {
+        "id": "profiles.patch",
+        "label": "Surfing: Change a stored profile",
+        "description": "Change one profile name, icon, Private or Agent switch, or ad-block configuration using both observed revisions.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "patch": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "icon": { "type": "string", "maxLength": 128 },
+                  "private": { "type": "boolean" },
+                  "assistant": { "type": "boolean" },
+                  "adblockEnabled": { "type": "boolean" },
+                  "adblockRules": { "type": "string", "maxLength": 65536 },
+                  "adblockFrequency": { "type": "integer", "minimum": 0, "maximum": 3650 }
+                },
+                "additionalProperties": false
+              },
+              "expected": { "$ref": "#/definitions/profileRevisions" }
+            },
+            "required": ["id", "patch", "expected"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/profiles" },
+        "run": { "kind": "backend", "handler": "commandProfilesPatch" },
+        "revisionMethod": "commandProfilesRevision",
+        "labelKey": "surfing.command.profiles.patch"
+      },
+      {
+        "id": "profiles.delete",
+        "label": "Surfing: Delete a stored profile",
+        "description": "Delete one normal profile and its saved pages/history using observed revisions. Browser partition cleanup is reported as deferred.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 256 }, "expected": { "$ref": "#/definitions/profileRevisions" } },
+            "required": ["id", "expected"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/profiles" },
+        "run": { "kind": "backend", "handler": "commandProfilesDelete" },
+        "revisionMethod": "commandProfilesRevision",
+        "labelKey": "surfing.command.profiles.delete"
+      },
+      {
+        "id": "saved.list",
+        "label": "Surfing: List favorites or the reading list",
+        "description": "Read a profile favorite or reading list in its saved order with its revision.",
+        "sideEffect": "read",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "profileId": { "type": "string", "minLength": 1, "maxLength": 256 }, "kind": { "type": "string", "enum": ["favorite", "reading"] } },
+            "required": ["profileId", "kind"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/saved" },
+        "run": { "kind": "backend", "handler": "commandSavedList" },
+        "labelKey": "surfing.command.saved.list"
+      },
+      {
+        "id": "saved.set",
+        "label": "Surfing: Replace favorites or the reading list",
+        "description": "Replace a reviewed favorite or reading list and its folders atomically using its observed revision. Omitted folders keep the stored folders. Private profile lists stay in the UI session.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "profileId": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "kind": { "type": "string", "enum": ["favorite", "reading"] },
+              "pages": { "type": "array", "items": { "$ref": "#/definitions/savedPage" }, "maxItems": 10000 },
+              "folders": { "type": "array", "items": { "$ref": "#/definitions/savedFolder" }, "maxItems": 2000 },
+              "expectedRevision": { "type": "integer", "minimum": 0 }
+            },
+            "required": ["profileId", "kind", "pages", "expectedRevision"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/saved" },
+        "run": { "kind": "backend", "handler": "commandSavedSet" },
+        "revisionMethod": "commandSavedRevision",
+        "labelKey": "surfing.command.saved.set"
+      },
+      {
+        "id": "history.list",
+        "label": "Surfing: List a profile’s timeline",
+        "description": "Read browser history newest first with its observed revision. Private profile history is always empty.",
+        "sideEffect": "read",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "profileId": { "type": "string", "minLength": 1, "maxLength": 256 } },
+            "required": ["profileId"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/history" },
+        "run": { "kind": "backend", "handler": "commandHistoryList" },
+        "labelKey": "surfing.command.history.list"
+      },
+      {
+        "id": "history.clear",
+        "label": "Surfing: Clear a profile’s timeline",
+        "description": "Clear a profile browsing history using the observed revision; concurrent visits cause a conflict.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": { "profileId": { "type": "string", "minLength": 1, "maxLength": 256 }, "expectedRevision": { "type": "integer", "minimum": 0 } },
+            "required": ["profileId", "expectedRevision"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "$ref": "#/definitions/history" },
+        "run": { "kind": "backend", "handler": "commandHistoryClear" },
+        "revisionMethod": "commandHistoryRevision",
+        "labelKey": "surfing.command.history.clear"
+      },
+      {
+        "id": "history.append",
+        "label": "Surfing: Add a visit to the timeline",
+        "description": "Record one HTTP(S) visit with a unique record ID. Incognito visits are never persisted.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "profileId": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "page": {
+                "type": "object",
+                "properties": {
+                  "url": { "type": "string", "minLength": 1, "maxLength": 8192 },
+                  "title": { "type": "string", "maxLength": 8192 },
+                  "ts": { "type": "number", "minimum": 0 }
+                },
+                "required": ["url", "title", "ts"],
+                "additionalProperties": false
+              },
+              "id": { "type": "string", "minLength": 1, "maxLength": 256 }
+            },
+            "required": ["profileId", "page", "id"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "type": "object", "properties": { "recorded": { "type": "boolean" } }, "required": ["recorded"], "additionalProperties": false },
+        "run": { "kind": "backend", "handler": "commandHistoryAppend" },
+        "revisionMethod": "commandVisitsRevision",
+        "labelKey": "surfing.command.history.append"
+      },
+      {
+        "id": "history.delete",
+        "label": "Surfing: Delete visits from the timeline",
+        "description": "Delete the named visits from a profile browsing history; visits the caller did not name stay.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "profileId": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 256 }, "minItems": 1, "maxItems": 100000 }
+            },
+            "required": ["profileId", "ids"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": { "deleted": { "type": "integer", "minimum": 0 } },
+          "required": ["deleted"],
+          "additionalProperties": false
+        },
+        "run": { "kind": "backend", "handler": "commandHistoryDelete" },
+        "revisionMethod": "commandVisitsRevision",
+        "labelKey": "surfing.command.history.delete"
+      },
+      {
+        "id": "history.retitle",
+        "label": "Surfing: Rename a visit in the timeline",
+        "description": "Set the title of one recorded visit once its page has loaded; other visits stay unchanged.",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "profileId": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "title": { "type": "string", "maxLength": 8192 }
+            },
+            "required": ["profileId", "id", "title"],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": { "type": "object", "properties": { "updated": { "type": "boolean" } }, "required": ["updated"], "additionalProperties": false },
+        "run": { "kind": "backend", "handler": "commandHistoryRetitle" },
+        "revisionMethod": "commandVisitsRevision",
+        "labelKey": "surfing.command.history.retitle"
       }
     ]
   }

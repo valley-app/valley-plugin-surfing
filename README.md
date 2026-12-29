@@ -29,7 +29,7 @@
 
 ## Websites in Valley tabs
 
-Open any address in a Valley tab with **Reload**, an address field that also searches, and a round profile switch. **Favorites** and the **Reading list** keep each site's icon and sort into nested folders; drag pages and folders to reorder them, or add the current page from the tab's ⋯ menu.
+Open any address in a Valley tab with **Reload**, an address field that also searches, and a profile switch. **Favorites** and the **Reading list** keep each site's icon and sort into nested folders; drag pages and folders to reorder them, or add the current page from the tab's ⋯ menu.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/timeline.png">
@@ -63,11 +63,11 @@ Write a `surfing` code block whose body is a web address, and the note shows the
   <img src="gallery/light/profiles.png" alt="Surfing settings with the Studio profile open: profile name, Private and Agent switches, ad blocker and filter lists">
 </picture>
 
-Each profile has its own cookies, logins, Timeline, Favorites and Reading list, and the toolbar's profile switch moves a tab to another profile or opens a private tab. In Settings → Surfing → **Profiles**, **Private** makes a profile forget its cookies and site data when its last tab closes, **Agent** decides whether the Valley assistant may open, read and use the profile's tabs with its logins, and **Enable ad blocker** applies the filter lists listed below it.
+Each profile has its own cookies, logins, Timeline, Favorites and Reading list, and the profile switch above the page moves a tab to another profile or opens a private tab. In Settings → Surfing → **Profiles**, **Private** makes a profile forget its cookies and site data when its last tab closes, **Agent** decides whether the Valley assistant may open, read and use the profile's tabs with its logins, and **Enable ad blocker** applies the filter lists listed below it.
 
 ## Your data and the network
 
-- **Saved in your realm.** Profiles, Favorites, the Reading list, their folders, the Timeline and ad-block settings are plugin data in `.valley/plugins/data/surfing/`. Profile icons are SVG files in `.valley/assets/icons/surfing-icon/`, which you can edit or add to.
+- **Saved in your realm.** Profiles, Favorites, the Reading list, their folders, the Timeline and ad-block settings are plugin data in `.valley/plugins/data/valley-app.surfing/`. Profile icons are SVG files in `.valley/assets/icons/surfing-icon/`, which you can edit or add to.
 - **Cookies and logins.** Cookies, logins, cache and site data stay in Valley's application data on this computer, separately for each profile, not in your realm. **Clear web viewer data** on a profile's settings page removes them; private tabs and private profiles keep them only in memory.
 - **Files it opens.** `.url` Internet shortcuts open as an editable address, `.mhtml` and `.mht` archives as read-only offline pages, and `.har` files as a read-only request inspector. Nothing in these files is uploaded or replayed.
 - **Network.** Pages load directly from the sites you open, and searches from the address field go to the engine chosen under **Search engine**: Google (the default), Bing, DuckDuckGo, Baidu or Yahoo. The plugin backend also fetches site icons without cookies, downloads each profile's filter lists (by default EasyList and EasyPrivacy from `easylist.to`, refreshed every 7 days) and fetches ad-block scriptlet resources from `raw.githubusercontent.com`.
@@ -98,7 +98,7 @@ Settings → Surfing → **Profiles** → a profile:
 
 ## About this repository
 
-Each website tab shows the site’s favicon as its tab icon, fetched by the plugin backend without cookies and redrawn as a small image; private tabs keep the profile icon. The toolbar holds Reload, the address field and a round profile switch that moves the tab to another profile, opens a private tab or edits the profile. The ⋯ menu adds the page to Favorites or the Reading list.
+Each website tab shows the site’s favicon as its tab icon, fetched by the plugin backend without cookies and redrawn as a small image; private tabs keep the profile icon. Valley's bar above the page holds the address field, Reload and a profile switch that moves the tab to another profile, opens a private tab or edits the profile. The ⋯ menu adds the page to Favorites or the Reading list. Back and Forward are Valley's: they go through the website's own pages first, then through what the tab showed before.
 
 A private tab keeps nothing: no Timeline entries, and no cookies, cache or site storage beyond its own lifetime. The Incognito session lives in memory and is cleared when the last private tab closes and when the plugin starts. Its workspace tab only ever shows the label "Private tab", so no page title reaches Valley's saved workspace, and the assistant can neither list nor control private tabs.
 
@@ -112,7 +112,7 @@ Web audio uses Valley’s shared media coordinator while its tab or URL file is 
 
 Open `.url` Internet shortcuts to view their saved HTTP(S) website. Edit the address and choose **Save URL** (or press Enter) to update the shortcut while preserving its other fields and line endings. **Reload file** discards the address draft and reads the latest file. Conflicting external edits are never overwritten.
 
-Show a website inside a note with a `surfing` code block whose body is the address, or embed the address directly as `![[https://example.com]]` (needs SDK 8.20). Both draw the plain website in the active profile, load it once it scrolls into view and offer **Open in tab**. An optional `height: 520` line in the code block sets the height (120 to 2000 px, default 420). There are no site-specific players or providers.
+Show a website inside a note with a `surfing` code block whose body is the address, or embed the address directly as `![[https://example.com]]`. Both draw the plain website in the active profile, load it once it scrolls into view and offer **Open in tab**. An optional `height: 520` line in the code block sets the height (120 to 2000 px, default 420). There are no site-specific players or providers.
 
 ```surfing
 https://example.com
@@ -122,13 +122,13 @@ Open `.mhtml` and `.mht` archives as read-only offline pages with captured style
 
 Open `.har` files in a read-only HTTP request inspector. Search requests and select a row to inspect headers, cookies, query parameters, request payloads, captured text/JSON responses, and timings. Binary and uncaptured response bodies are identified without execution. Requests are never replayed.
 
-The assistant tool `browser_fetch_url` fetches a URL and returns its readable content as Markdown. HTML is reduced to the main article with absolute links; JSON is pretty-printed and plain text passes through. Fetches run in the plugin backend without cookies or a profile; for a page that needs a login, the assistant opens it with `browser_open_tab` in the signed-in profile. HTTP is upgraded to HTTPS; private and local hosts are blocked. Responses are limited to 4 MiB, and at most 5 redirects are followed. Long results are paged with `maxChars` and `startIndex`, and a fetched page is reused for 10 minutes. With `render: true`, the page loads in one visible Surfing tab of a profile the assistant may use and is read after its scripts run. Every fetch appears live in the sidebar's **Agent** list, grouped by time like the Timeline (This evening, Yesterday, Last week, …) with the same collapsing and single, group and full delete; the newest 500 fetches are kept across restarts in the plugin cache, so clearing Surfing's cache in Settings empties the list. Select a row to open the page. The `surfing:fetch` command (`surfing fetch <url> [--max-chars N] [--start-index N]` in the CLI) is free under every guard preset. The visible-tab `surfing:fetch-rendered` command asks for confirmation under Recommended and is denied under Read-only.
+The assistant tool `browser_fetch_url` fetches a URL and returns its readable content as Markdown. HTML is reduced to the main article with absolute links; JSON is pretty-printed and plain text passes through. Fetches run in the plugin backend without cookies or a profile; for a page that needs a login, the assistant opens it with `browser_open_tab` in the signed-in profile. HTTP is upgraded to HTTPS; private and local hosts are blocked. Responses are limited to 4 MiB, and at most 5 redirects are followed. Long results are paged with `maxChars` and `startIndex`, and a fetched page is reused for 10 minutes. `browser_fetch_rendered` loads the page in one visible Surfing tab of a profile the assistant may use and reads it after its scripts run. Every fetch appears live in the sidebar's **Agent** list, grouped by time like the Timeline (This evening, Yesterday, Last week, …) with the same collapsing and single, group and full delete; the newest 500 fetches are kept across restarts in the plugin cache, so clearing Surfing's cache in Settings empties the list. Select a row to open the page. The command behind it, `fetch` (`surfing fetch <url> [--max-chars N] [--start-index N]` in the CLI), is free under every guard preset. The visible-tab command `fetch-rendered` asks for confirmation under Recommended and is denied under Read-only.
 
 Archive viewers reload after external file changes and provide **Reload file** for retrying failed or changed reads. Reads use temporary read-only realm storage grants and 512 KiB chunks. Files and expanded preview resources are limited to 64 MiB; MHTML parsing also limits nesting to 20 levels and MIME parts to 10,000. HAR lists show 100 requests per page. No archive content is written or uploaded.
 
-This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 8 (raster tab icons need SDK 8.18; older hosts show the manifest icon).
+This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. Version 3 uses plugin API 6 and SDK 9.3; its commands, tools, views, bookmarks and published values are declared in `config.json`. Up to version 2.9.2 the plugin’s id was `surfing`; Valley moves its data folder and tables to `valley-app.surfing`, and each profile keeps its cookies and logins.
 
-This is an external plugin and is not bundled with Valley. An installed copy lives in the realm's `.valley/plugins/packages/github/surfing/` (installed from GitHub) or `.valley/plugins/packages/local/surfing/` (installed from a local package). Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/surfing/`) keep their existing locations.
+This is an external plugin and is not bundled with Valley. An installed copy lives in the realm's `.valley/plugins/packages/github/valley-app.surfing/` (installed from GitHub) or `.valley/plugins/packages/local/valley-app.surfing/` (installed from a local package). Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/valley-app.surfing/`) keep their existing locations.
 
 ## Package
 
@@ -167,7 +167,7 @@ Workflow output collections are explicit: `profiles.list` → `$.profiles`, `sav
 
 Surfing is installed from its GitHub repository. In Valley, open Settings → **Plugins** → **GitHub**, choose **Add plugin**, paste `https://github.com/valley-app/valley-plugin-surfing` into **Repository URL** and choose **Check repository**. Pick a branch under **Branch** (normally `main`) and choose **Install**. The repository includes the compiled plugin, so installation needs neither Git nor npm. Once Surfing is listed in the Valley Community marketplace, it can also be installed from Settings → **Plugins** → **Community** with **Search community**.
 
-Requires Valley desktop 1.0.0 or later and plugin API v5.
+Requires Valley desktop 1.0.0 or later with plugin API 6 and SDK 9.3.
 
 ## License
 

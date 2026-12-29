@@ -1,26 +1,49 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PluginBackendApi, PluginBackendOperationContext } from '@valley/plugin-sdk'
-import { createDataOwner, registerDataOwner, type ProfilesSnapshot, type PagesSnapshot, type SavedSnapshot } from '../src/backend/data'
-import { createMockValleyApi } from './mock'
-import { assertCommandOutput } from './commandContracts'
+import type { PluginBackendOperationContext } from '@valley/plugin-sdk'
+import { createDataOwner, type ProfilesSnapshot, type PagesSnapshot, type SavedSnapshot } from '../src/backend/data'
+import * as commands from '../src/backend/commands'
+import { assertCommandOutput, command, createMockValleyApi, inputOf } from './mock'
 
+type Export = (input: unknown, context: PluginBackendOperationContext) => Promise<unknown>
+const exported = commands as unknown as Record<string, Export>
+
+/** The commands' exports, called as Valley calls them: with the API of the call, which is all they have. */
 function fixture() {
-  const mock = createMockValleyApi(), methods = new Map<string, (input: unknown, context: PluginBackendOperationContext) => Promise<unknown>>()
+  const mock = createMockValleyApi()
   const emit = vi.fn(), controller = new AbortController()
-  const ambient = { data: { dataset: vi.fn(() => { throw new Error('Ambient owner must not serve an admitted command') }) }, rpc: { emit, handle: vi.fn(() => () => {}), handleOperation: (method: string, handler: (input: unknown, context: PluginBackendOperationContext) => Promise<unknown>) => { methods.set(method, handler); return () => methods.delete(method) } } }
-  const dispose = registerDataOwner(ambient as unknown as PluginBackendApi)
   const context = { api: { data: mock.api.data, rpc: { emit } }, cancellation: controller.signal } as unknown as PluginBackendOperationContext
-  const call = async <T = ProfilesSnapshot>(method: string, input: unknown): Promise<T> => {
-    const output = await methods.get(`command.${method}`)!(input, context)
-    assertCommandOutput(`command.${method}`, input, output)
-    return output as T
-  }
-  return { ...mock, call, dispose, controller, emit, ambient }
+  const call = async <T = ProfilesSnapshot>(id: string, input: unknown): Promise<T> => assertCommandOutput(id, await exported[command(id).run.handler](input, context)) as T
+  const revision = (id: string, input: unknown): Promise<unknown> => exported[command(id).revisionMethod!]({ input }, context)
+  return { ...mock, call, revision, controller, emit }
 }
 
 describe('owned background browser data', () => {
+  it('names what each write would change, and another value after the change', async () => {
+    const { call, revision } = fixture(), initial = await call('profiles.list', {})
+    const page = { url: 'https://forest.example', title: 'Forest', ts: 1 }, saved = { profileId: 'default', kind: 'favorite' }
+    const writes: Record<string, unknown> = {
+      'profiles.set': { profiles: initial.profiles, expected: initial.revisions }, 'profiles.create': { name: 'New', expected: initial.revisions },
+      'profiles.patch': { id: 'default', patch: { name: 'New' }, expected: initial.revisions }, 'profiles.delete': { id: 'default', expected: initial.revisions },
+      'saved.set': { ...saved, pages: [page], expectedRevision: 0 }, 'history.clear': { profileId: 'default', expectedRevision: 0 },
+      'history.append': { profileId: 'default', page, id: 'visit-1' }, 'history.delete': { profileId: 'default', ids: ['visit-1'] }, 'history.retitle': { profileId: 'default', id: 'visit-1', title: 'Moss' }
+    }
+    const read = async (): Promise<Record<string, unknown>> => Object.fromEntries(await Promise.all(Object.entries(writes).map(async ([id, input]) => {
+      expect(inputOf(id)(input), `${id}: ${JSON.stringify(inputOf(id).errors)}`).toBe(true)
+      const value = await revision(id, input)
+      expect(JSON.stringify(value).length, id).toBeLessThan(8_192)
+      return [id, value]
+    })))
+    const before = await read()
+    expect(await read()).toEqual(before)
+    await call('history.append', writes['history.append'])
+    await call('saved.set', writes['saved.set'])
+    await call('profiles.patch', writes['profiles.patch'])
+    const after = await read()
+    for (const id of Object.keys(writes)) expect(after[id], id).not.toEqual(before[id])
+  })
+
   it('validates all ten real operation results and shares UI persistence', async () => {
-    const { call, api, ambient } = fixture()
+    const { call, api } = fixture()
     const initial = await call('profiles.list', {})
     const seeded = await call('profiles.set', { profiles: initial.profiles, expected: initial.revisions })
     const created = await call('profiles.create', { name: 'Research', expected: seeded.revisions })
@@ -38,7 +61,6 @@ describe('owned background browser data', () => {
     const deleted = await call('profiles.delete', { id, expected: patched.revisions })
     expect(deleted.browserCleanupDeferred).toEqual([id])
     expect((await api.data.dataset('saved_pages').query({})).rows).toEqual([])
-    expect(ambient.data.dataset).not.toHaveBeenCalled()
   })
 
   it('allows exactly one of ten concurrent writes with the same observed revisions', async () => {

@@ -1,27 +1,27 @@
 {
   "schemaVersion": 1,
   "source": {
-    "commit": "080de1b980b73d2e190919549e449871e6754953",
+    "commit": "541211874bb9b4b74069903012e6802461005631",
     "clean": true
   },
   "packages": [
     {
       "name": "@valley/plugin-sdk",
-      "version": "8.20.0",
-      "file": "valley-plugin-sdk-8.20.0.tgz",
-      "sha256": "a84c1fb8ec14e3d00b094792862ea0a78aeab118bfa8fd67e26a52dcfd90a00e"
+      "version": "9.3.0",
+      "file": "valley-plugin-sdk-9.3.0.tgz",
+      "sha256": "06313b2d36efa04d7775e6dfd88a3410d8a153457291da867916b0d9232cb741"
     },
     {
       "name": "@valley/plugin-tools",
-      "version": "6.1.0",
-      "file": "valley-plugin-tools-6.1.0.tgz",
-      "sha256": "8abf72d67d12fcf1f371e1a2f1a770ba013ebc28a12cba8f77add4c1dde58719"
+      "version": "7.3.0",
+      "file": "valley-plugin-tools-7.3.0.tgz",
+      "sha256": "73f34cf34245914df35f0b22e390d6e8c2a2be74ab503d742f51a65f5a49cfba"
     },
     {
       "name": "@valley/plugin-testkit",
-      "version": "8.20.0",
-      "file": "valley-plugin-testkit-8.20.0.tgz",
-      "sha256": "d4a10732898614838d0dfcf2c22536a5e2f16334feaafe1e7edd2d1f8c14493e"
+      "version": "9.3.0",
+      "file": "valley-plugin-testkit-9.3.0.tgz",
+      "sha256": "36198dc91a14d7948f34644fb2c542e67e8926bc077d34306c325c643fb198fa"
     }
   ]
 }

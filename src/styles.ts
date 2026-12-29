@@ -1,16 +1,8 @@
 const CSS = `
 .web-page { display:flex; flex-direction:column; height:100%; background:var(--inspector-bg, var(--container-color-alt)); }
-.web-toolbar { display:flex; align-items:center; gap:8px; box-sizing:border-box; height:var(--app-bar-height); padding:0 calc(var(--plugin-actions-offset, 0px) + 10px) 0 calc(var(--plugin-navigation-offset, 0px) + 10px); background:var(--container-color-alt); border-bottom:1px solid var(--border-light); flex:0 0 auto; -webkit-app-region:no-drag; }
-.web-nav-group { display:flex; align-items:center; gap:2px; flex:0 0 auto; }
-.web-nav-btn { display:grid; place-items:center; width:28px; height:28px; padding:0; border:none; border-radius:6px; background:none; color:var(--text-secondary); cursor:pointer; }
-.web-nav-btn:hover { background:var(--hover-bg); color:var(--text-color); }
-.web-nav-btn svg { display:block; }
+.web-toolbar { display:flex; align-items:center; gap:8px; box-sizing:border-box; height:var(--app-bar-height); padding:0 10px; background:var(--container-color-alt); border-bottom:1px solid var(--border-light); flex:0 0 auto; -webkit-app-region:no-drag; }
 .web-address { flex:1; min-width:0; height:30px; padding:0 12px; border:1px solid var(--border-medium); border-radius:7px; background:var(--container-color-alt); color:var(--text-color); font-size:0.75rem; outline:none; }
 .web-address:focus { border-color:var(--accent-color); }
-.web-toolbar-profile { display:grid; place-items:center; flex:0 0 auto; width:28px; height:28px; padding:0; border:1px solid var(--border-medium); border-radius:50%; background:none; color:var(--text-secondary); cursor:pointer; }
-.web-toolbar-profile:hover { background:var(--hover-bg); color:var(--text-color); }
-.web-toolbar-profile .web-profile-mark { width:16px; height:16px; font-size:12px; }
-.web-toolbar-profile .web-profile-mark svg { width:14px; height:14px; }
 .web-host { flex:1; min-height:0; position:relative; display:flex; }
 .web-host webview { flex:1; width:100%; height:100%; border:0; }
 .web-shortcut-message { padding:var(--space-3); color:var(--text-secondary); font-size:0.75rem; }
@@ -160,10 +152,9 @@ const CSS = `
 .web-metadata-icon--placeholder { justify-content:center; width:24px; height:24px; border-radius:5px; background:var(--hover-bg); color:var(--text-tertiary); }
 .web-metadata-icon--placeholder svg { width:15px; height:15px; }
 
-/* An Internet shortcut's toolbar is its own bar below the host path bar, so it reserves no host controls;
-   narrow panes show its actions as icons, and the narrowest move them into a second bar. */
+/* An Internet shortcut's toolbar is its own bar below Valley's: narrow panes show its actions as icons,
+   and the narrowest move them into a second bar. */
 .web-shortcut { container-type:inline-size; }
-.web-shortcut .web-toolbar { padding:0 10px; }
 .web-shortcut .web-address { min-width:120px; }
 .web-shortcut-action { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }
 .web-shortcut-action svg { display:none; }

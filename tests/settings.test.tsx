@@ -1,31 +1,25 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentType } from 'react'
-import { createMockValleyApi } from './mock'
+import { createMockValleyApi, NS, viewOf } from './mock'
 import { register } from '../src/index'
 import { getStore } from '../src/store'
 import { DEFAULT_ADBLOCK_RULES, DEFAULT_PROFILE_ID, INCOGNITO_PROFILE_ID } from '../src/profiles'
-import { METADATA_PANEL_SEGMENT_V1 } from '@valley/plugin-sdk'
 
 afterEach(cleanup)
 
 /**
- * Mount `surfing.settings` for one manifest section id, with `register`'s own
+ * Mount the Settings view for one manifest section id, with `register`'s own
  * `loadConfig` settled first — it lands asynchronously and would otherwise
  * overwrite whatever the test set up before its first assertion.
  */
 async function renderSection(section: string): Promise<(() => void) & { mock: ReturnType<typeof createMockValleyApi> }> {
-  const mock = createMockValleyApi({ manifest: { id: 'surfing', drivers: ['browser', 'notes'] } })
+  const mock = createMockValleyApi()
   const dispose = register(mock.api)
-  const call = (mock.api.registerView as unknown as {
-    mock: { calls: [string, ComponentType<{ section?: string }>][] }
-  }).mock.calls.find(([id]) => id === 'surfing.settings')
-  expect(call).toBeDefined()
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
-  render(React.createElement(call![1], { section }))
+  render(React.createElement(viewOf('settings'), { section }))
   return Object.assign(dispose, { mock })
 }
 
@@ -33,18 +27,15 @@ const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.s
 
 describe('Surfing Settings → Profiles', () => {
   it('keeps Profile Properties read-only and limited to Profile, Private, and Assistant', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing', drivers: ['browser', 'notes'] } })
+    const mock = createMockValleyApi()
     const dispose = register(mock.api)
     try {
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
       const store = getStore()!
       const profileId = store.addProfile('Forest')
       await store.flushProfiles()
-      const subject = { pluginId: 'surfing', surface: 'main_workspace' as const, view: { profileId } }
-      const properties = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)
-        .find((provider) => provider.extension.id === 'surfing.profileProperties')!.extension
-      expect((await properties.inspect!({ relPath: '', kind: 'unsupported', subject })).map((field) => field.id)).toEqual(['profileId', 'private', 'assistant'])
-      render(<>{properties.render({ relPath: '', kind: 'unsupported', subject })}</>)
+      const subject = { pluginId: NS, surface: 'main_workspace' as const, view: { profileId } }
+      render(React.createElement(viewOf('profileProperties'), { subject: { relPath: '', kind: 'unsupported', subject } }))
       await screen.findByText(profileId, { selector: 'dd' })
       expect(document.querySelectorAll('.props-info-row')).toHaveLength(3)
       expect(document.querySelector('input, button, select')).toBeNull()

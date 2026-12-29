@@ -1,4 +1,4 @@
-import type { PluginFileView } from '@valley/plugin-sdk'
+import type { PluginFileViewProps } from '@valley/plugin-sdk'
 import { valleyCancellationOf } from '@valley/plugin-sdk/valleyCancellation'
 import { React, api } from './runtime'
 import { uiText } from './localization'
@@ -66,7 +66,7 @@ function ArchiveMessage({ loading, error }: { loading: boolean; error?: ArchiveF
 }
 
 const parsePage = (bytes: Uint8Array): string => archiveDocument(parseMhtml(bytes))
-const MhtmlView: PluginFileView = ({ relPath, mountedView }) => {
+const MhtmlView = ({ relPath, mountedView }: PluginFileViewProps) => {
   const state = useArchive(relPath, parsePage)
   const cleanup = React.useRef<(() => void) | undefined>(undefined)
   const archiveDocumentRef = React.useRef<Document | null>(null), currentAnchor = React.useRef<string | null>(null)
@@ -126,7 +126,7 @@ function HarDetails({ entry }: { entry: HarEntry }) {
   </div>
 }
 
-const HarView: PluginFileView = ({ relPath, mountedView }) => {
+const HarView = ({ relPath, mountedView }: PluginFileViewProps) => {
   const state = useArchive(relPath, parseHar)
   const { search, selected, page } = React.useSyncExternalStore(listener => subscribeSurfingFileBookmarks(api, listener), () => readSurfingFileBookmark(api, relPath))
   const setSearch = (search: string) => updateSurfingFileBookmark(api, relPath, { search })
@@ -168,5 +168,5 @@ const HarView: PluginFileView = ({ relPath, mountedView }) => {
   </div>
 }
 
-export const MhtmlFileView: PluginFileView = props => <MhtmlView key={props.relPath} {...props} />
-export const HarFileView: PluginFileView = props => <HarView key={props.relPath} {...props} />
+export const MhtmlFileView = (props: PluginFileViewProps) => <MhtmlView key={props.relPath} {...props} />
+export const HarFileView = (props: PluginFileViewProps) => <HarView key={props.relPath} {...props} />

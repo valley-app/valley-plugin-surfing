@@ -1,293 +1,86 @@
+/** The seventeen `browser-*` commands an agent works a page with. They reach only the profiles whose Agent switch is on. */
+import type { PluginViewCommandContext } from '@valley/plugin-sdk'
 import { uiText } from './localization'
-import { surfingCommandResult } from './commandResults'
-import {
-  createAgentToolProvider,
-  type AgentToolDefinition,
-  type AgentToolOutput,
-  type AgentToolProvider,
-  type ValleyPluginApi
-} from '@valley/plugin-sdk'
-import { driverFailure, FETCH_INPUT_SCHEMA, parseFetchInput, type SurfingBrowserService } from './commands'
-import { formatFetchResult, type WebFetcher, type WebFetchPage } from './webFetch'
+import { driverFailure, type SurfingBrowserService } from './commands'
+import { isIncognito } from './profiles'
+import { command, digest, refused, type Session } from './session'
+import type { WebTabState } from './store'
 
-const schema = (properties: Record<string, unknown>, required: string[] = []) => ({
-  type: 'object', properties, required, additionalProperties: false
+interface BrowserInput {
+  instanceId?: string
+  url?: string
+  profile?: string
+  ref?: number
+  text?: string
+  submit?: boolean
+  value?: string
+  dx?: number
+  dy?: number
+  key?: string
+}
+type Result = Promise<{ ok: boolean; error?: string; data?: unknown }>
+type Action = (service: SurfingBrowserService, id: string, input: BrowserInput) => Result
+
+const READS: Record<string, Action> = {
+  'browser-list-tabs': (service) => service.list(),
+  'browser-list-profiles': (service) => service.profiles(),
+  'browser-snapshot': (service, id) => service.snapshot(id),
+  'browser-read-page': (service, id) => service.readText(id),
+  'browser-screenshot': (service, id) => service.screenshot(id)
+}
+const WRITES: Record<string, Action> = {
+  'browser-open-tab': (service, _id, { url = '', profile }) => service.open(url, profile),
+  'browser-switch-tab': (service, id) => service.switch(id),
+  'browser-close-tab': (service, id) => service.close(id),
+  'browser-navigate': (service, id, { url = '' }) => service.navigate(id, url),
+  'browser-back': (service, id) => service.back(id),
+  'browser-forward': (service, id) => service.forward(id),
+  'browser-reload': (service, id) => service.reload(id),
+  'browser-click': (service, id, { ref }) => service.click(id, ref!),
+  'browser-type': (service, id, { ref, text = '', submit = false }) => service.type(id, ref!, text, submit),
+  'browser-select': (service, id, { ref, value = '' }) => service.select(id, ref!, value),
+  'browser-scroll': (service, id, { dx = 0, dy = 600 }) => service.scroll(id, dx, dy),
+  'browser-press-key': (service, id, { key = '' }) => service.pressKey(id, key)
+}
+
+/** The declared id of the command that runs, without the plugin's name in front. */
+const localId = ({ commandId }: PluginViewCommandContext): string => commandId.slice(commandId.lastIndexOf(':') + 1)
+
+/** Refuses a tab the agent cannot reach, and tells it what to use instead. An Incognito tab is not mentioned as one. */
+async function reachableTab({ assistant, store }: Session, instanceId: string): Promise<WebTabState> {
+  const tab = store.getTab(instanceId)
+  if (tab && store.assistantMay(tab.profileId)) return tab
+  const profile = tab && store.getSnapshot().profiles.find((entry) => entry.id === tab.profileId)
+  if (profile && !isIncognito(profile)) throw refused('ACTION_UNAVAILABLE', uiText('surfing.error.assistantOff', { p0: profile.name }))
+  const listed = await assistant.list(), open = listed.data?.tabs.map((entry) => entry.instanceId) ?? []
+  throw refused('TARGET_NOT_FOUND', `${uiText('surfing.error.liveTab', { value: instanceId })} ${open.length ? `Open tabs: ${open.join(', ')}. Use browser_list_tabs or browser_open_tab.` : 'No tabs are open. Use browser_open_tab first.'}`)
+}
+
+const browser = command({
+  run: async (owner, input: BrowserInput, context) => {
+    const id = localId(context), writes = Object.hasOwn(WRITES, id), instanceId = input.instanceId?.trim() ?? ''
+    if (input.instanceId !== undefined) await reachableTab(owner, instanceId)
+    const result = await (writes ? WRITES : READS)[id](owner.assistant, instanceId, input)
+    if (!result.ok) throw driverFailure(result, uiText('surfing.error.action'))
+    const value = result.data ?? { done: true }
+    return writes ? { value, revert: null } : value
+  }
 })
-const text = (description: string) => ({ type: 'string', description })
-const str = (value: unknown) => value == null ? '' : String(value)
-const tabId = (args: Record<string, unknown>) => str(args.instanceId).trim()
-const error = (message?: string) => `Failed: ${message || 'browser action failed'}`
-const action = async (promise: Promise<{ ok: boolean; error?: string; data?: { info?: string } }>) => {
-  const result = await promise
-  return result.ok ? result.data?.info ?? 'Done.' : error(result.error)
-}
-const clip = (value: string, max = 8000) => value.length > max ? `${value.slice(0, max)}\n…(truncated)` : value
-const FETCH_TOOL = 'browser_fetch_url'
 
-/** Canonical English palette labels; `surfing.command.<command id>` localizes them. */
-const COMMAND_LABELS: Record<string, string> = {
-  browser_list_tabs: 'Surfing: List browser tabs',
-  browser_list_profiles: 'Surfing: List the browser profiles the assistant may use',
-  browser_open_tab: 'Surfing: Open a URL in a new browser tab',
-  browser_switch_tab: 'Surfing: Reveal a browser tab',
-  browser_close_tab: 'Surfing: Close a browser tab',
-  browser_snapshot: 'Surfing: Read the interactive page snapshot',
-  browser_read_page: 'Surfing: Read visible page text',
-  browser_screenshot: 'Surfing: Capture a page screenshot',
-  browser_navigate: 'Surfing: Navigate a browser tab',
-  browser_back: 'Surfing: Go back in a browser tab',
-  browser_forward: 'Surfing: Go forward in a browser tab',
-  browser_reload: 'Surfing: Reload a browser tab',
-  browser_click: 'Surfing: Click a page element',
-  browser_type: 'Surfing: Type into a page element',
-  browser_select: 'Surfing: Select a dropdown option',
-  browser_scroll: 'Surfing: Scroll a browser tab',
-  browser_press_key: 'Surfing: Press a key in a browser tab'
-}
-
-function fetchTool(run: AgentToolDefinition['run']): AgentToolDefinition {
-  return {
-    name: FETCH_TOOL,
-    description: 'Fetch a web page or text resource by URL and return its readable content as Markdown. HTML is reduced to the main article with absolute links; JSON, Markdown and plain text pass through. Runs in the background without cookies or a browser profile and appears live in the Surfing sidebar; for a page that needs a login, use browser_open_tab with the profile that is signed in. Long results are paged: pass the reported startIndex to continue. Set render to true only when a page needs JavaScript to show its content; it then loads in a visible Surfing tab of a profile the assistant may use and may need confirmation.',
-    parameters: schema({ ...FETCH_INPUT_SCHEMA.properties, render: { type: 'boolean', description: 'Load the page in a visible Surfing tab and read the rendered result' } }, ['url']),
-    sideEffect: 'read',
-    commandDispatch: 'dynamic',
-    timeoutMs: 120_000,
-    run
+/** The page an action would reach; its address stays out of what Valley keeps with an approval. */
+const target = command({
+  run: () => null,
+  revision: async (owner, { instanceId = '' }: BrowserInput) => {
+    const { url, profileId } = await reachableTab(owner, instanceId.trim())
+    return digest(JSON.stringify([instanceId.trim(), profileId, url]))
   }
-}
+})
 
-function fetchInput(args: Record<string, unknown>) {
-  const { render: _render, ...input } = args
-  return parseFetchInput(input)
-}
+const newTab = command({
+  run: () => null,
+  revision: ({ store }, { profile }: BrowserInput) => store.assistantProfile(profile).id
+})
 
-function browserTools(service: SurfingBrowserService, fetcher?: WebFetcher): AgentToolProvider {
-  const unknownTab = async (instanceId: string): Promise<string> => {
-    const result = await service.list()
-    const open = result.ok ? (result.data?.tabs ?? []).map((tab) => tab.instanceId) : []
-    return open.length
-      ? `Failed: no tab "${instanceId}". Open tabs: ${open.join(', ')}. Use browser_list_tabs or browser_open_tab.`
-      : `Failed: no tab "${instanceId}", and no tabs are open. Use browser_open_tab first.`
-  }
-  const tabAction = async (
-    instanceId: string,
-    promise: Promise<{ ok: boolean; error?: string; data?: { info?: string } }>
-  ): Promise<string> => {
-    const result = await promise
-    if (result.ok) return result.data?.info ?? 'Done.'
-    return /\bno (?:live web )?tab\b/i.test(result.error ?? '')
-      ? unknownTab(instanceId)
-      : error(result.error)
-  }
-  const requireTab = (args: Record<string, unknown>): string | null =>
-    tabId(args) ? null : 'Failed: provide an instanceId from browser_list_tabs or browser_open_tab.'
-  const tabTool = (
-    name: string,
-    description: string,
-    run: (id: string, args: Record<string, unknown>) => Promise<AgentToolOutput>,
-    properties: Record<string, unknown> = {},
-    required: string[] = []
-  ) => ({
-    name, description,
-    parameters: schema({ instanceId: text('Browser tab instanceId'), ...properties }, ['instanceId', ...required]),
-    sideEffect: 'write' as const,
-    timeoutMs: 120_000,
-    run: async (args: Record<string, unknown>) => requireTab(args) ?? run(tabId(args), args)
-  })
-
-  return createAgentToolProvider([
-    {
-      name: 'browser_list_tabs', description: 'List the Surfing browser tabs the assistant may use, with their public instance ids and browser profiles. Tabs of profiles whose Agent switch is off are not listed.',
-      parameters: schema({}), sideEffect: 'read', timeoutMs: 120_000,
-      run: async () => {
-        const result = await service.list()
-        if (!result.ok) return error(result.error)
-        const tabs = (result.data?.tabs ?? []) as Array<{ instanceId: string; url: string; title: string; profile?: string }>
-        return tabs.length
-          ? tabs.map((tab) => `${tab.instanceId} — ${tab.title || '(untitled)'} <${tab.url}>${tab.profile ? ` [profile: ${tab.profile}]` : ''}`).join('\n')
-          : 'No browser tabs are open.'
-      }
-    },
-    {
-      name: 'browser_list_profiles', description: 'List the Surfing browser profiles the assistant may use (id, name, private). Each profile keeps its own cookies and logins.',
-      parameters: schema({}), sideEffect: 'read', timeoutMs: 120_000,
-      run: async () => {
-        const result = await service.profiles()
-        if (!result.ok) return error(result.error)
-        const profiles = result.data?.profiles ?? []
-        return profiles.length
-          ? profiles.map((profile) => `${profile.id} — ${profile.name}${profile.private ? ' (private)' : ''}`).join('\n')
-          : 'No browser profile allows the assistant. The user can turn on Assistant for a profile in Settings → Surfing → Profiles.'
-      }
-    },
-    {
-      name: 'browser_open_tab', description: 'Open a URL or search query in a new Surfing tab. Pass profile (a name or id from browser_list_profiles) to use the profile whose login the page needs; without it the tab opens in the active profile, or the first profile the assistant may use.',
-      parameters: schema({ url: text('URL or search query'), profile: text('Browser profile name or id (optional)') }, ['url']), sideEffect: 'write', timeoutMs: 120_000,
-      run: async (args) => {
-        const result = await service.open(str(args.url).trim(), args.profile === undefined ? undefined : str(args.profile))
-        if (!result.ok || !result.data) return error(result.error)
-        const profile = (result.data as { profile?: string }).profile
-        return `Opened tab ${result.data.instanceId} at ${result.data.url}${profile ? ` in profile ${profile}` : ''}.`
-      }
-    },
-    tabTool('browser_switch_tab', 'Bring a Surfing tab to the front.', (id) => tabAction(id, service.switch(id))),
-    tabTool('browser_close_tab', 'Close a Surfing tab.', (id) => tabAction(id, service.close(id))),
-    {
-      ...tabTool('browser_snapshot', 'Read the numbered interactive DOM snapshot for a Surfing tab.', async (id) => {
-        const result = await service.snapshot(id)
-        if (!result.ok || !result.data) return error(result.error)
-        return clip(`Page: ${result.data.title} <${result.data.url}> — ${result.data.count} interactive elements\n${result.data.text}`)
-      }),
-      sideEffect: 'read' as const
-    },
-    {
-      ...tabTool('browser_read_page', 'Read visible page text from a Surfing tab.', async (id) => {
-        const result = await service.readText(id)
-        return result.ok ? clip(result.data?.text ?? '') : error(result.error)
-      }),
-      sideEffect: 'read' as const
-    },
-    {
-      ...tabTool('browser_screenshot', 'Capture a Surfing tab screenshot for visual inspection.', async (id) => {
-        const result = await service.screenshot(id)
-        if (!result.ok || !result.data) return error(result.error)
-        return {
-          text: `Screenshot of tab ${id}.`,
-          attachment: { mime: result.data.mime, dataBase64: result.data.dataBase64 }
-        }
-      }),
-      sideEffect: 'read' as const
-    },
-    tabTool('browser_navigate', 'Navigate a Surfing tab to an absolute URL.',
-      (id, args) => action(service.navigate(id, str(args.url).trim())), { url: text('Absolute URL') }, ['url']),
-    tabTool('browser_back', 'Go back in a Surfing tab history.', (id) => action(service.back(id))),
-    tabTool('browser_forward', 'Go forward in a Surfing tab history.', (id) => action(service.forward(id))),
-    tabTool('browser_reload', 'Reload a Surfing tab.', (id) => action(service.reload(id))),
-    tabTool('browser_click', 'Click an element ref from browser_snapshot.',
-      (id, args) => action(service.click(id, Number(args.ref))), { ref: { type: 'number' } }, ['ref']),
-    tabTool('browser_type', 'Type into an element ref from browser_snapshot.',
-      (id, args) => action(service.type(id, Number(args.ref), str(args.text), Boolean(args.submit))),
-      { ref: { type: 'number' }, text: text('Text to type'), submit: { type: 'boolean' } }, ['ref', 'text']),
-    tabTool('browser_select', 'Select an option in a dropdown ref from browser_snapshot.',
-      (id, args) => action(service.select(id, Number(args.ref), str(args.value))),
-      { ref: { type: 'number' }, value: text('Option value') }, ['ref', 'value']),
-    tabTool('browser_scroll', 'Scroll a Surfing tab by a pixel delta.',
-      (id, args) => action(service.scroll(id, Number(args.dx) || 0, args.dy == null ? 600 : Number(args.dy))),
-      { dx: { type: 'number' }, dy: { type: 'number' } }),
-    tabTool('browser_press_key', 'Send a key to the focused element in a Surfing tab.',
-      (id, args) => action(service.pressKey(id, str(args.key))), { key: text('Key name') }, ['key']),
-    ...(fetcher ? [fetchTool(async (args) => {
-      try {
-        const input = fetchInput(args)
-        return formatFetchResult(await (args.render === true ? fetcher.fetchRendered(input) : fetcher.fetch(input)))
-      } catch (failure) {
-        return error(failure instanceof Error ? failure.message : String(failure))
-      }
-    })] : [])
-  ])
-}
-
-const commandId = (name: string): string => name.replaceAll('_', '-')
-
-function usage(name: string, parameters: Record<string, unknown>): string {
-  const properties = parameters.properties as Record<string, { type?: string }>
-  const required = new Set(parameters.required as string[])
-  const parts = Object.entries(properties).map(([key, field]) => {
-    if (key === 'instanceId') return '<instanceId>'
-    const flag = `--${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}${field.type === 'boolean' ? '' : ` <${key}>`}`
-    return required.has(key) ? flag : `[${flag}]`
-  })
-  return ['surfing', commandId(name), ...parts].join(' ')
-}
-
-function fromCli(parameters: Record<string, unknown>) {
-  const properties = parameters.properties as Record<string, { type?: string }>
-  const names = new Map(Object.keys(properties).map((key) => [key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`), key]))
-  return (args: string[], flags: Record<string, string | boolean>): unknown => {
-    const input: Record<string, unknown> = 'instanceId' in properties && args[0] !== undefined ? { instanceId: args[0] } : {}
-    for (const [flag, raw] of Object.entries(flags)) {
-      const key = names.get(flag) ?? flag
-      const type = properties[key]?.type
-      input[key] = type === 'number' ? Number(raw) : type === 'boolean' ? raw === true || raw === 'true' : raw
-    }
-    return input
-  }
-}
-
-export function registerBrowserAgentCommands(api: ValleyPluginApi, service: SurfingBrowserService): () => void {
-  const root = api.getState().realm?.path
-  let active = true, revoked = false
-  const offRealm = api.subscribeState(['realm'], ({ state }) => { if (state.realm?.path !== root) revoked = true })
-  const assertActive = () => { if (!active || revoked || api.getState().realm?.path !== root) throw Object.assign(new Error(uiText('surfing.error.closedTab')), { code: 'OWNER_CHANGED', outcome: 'not-applied', retryable: false }) }
-  const provider = browserTools(service)
-  const actions: Record<string, (input: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; data?: unknown }>> = {
-    browser_list_tabs: () => service.list(), browser_list_profiles: () => service.profiles(),
-    browser_open_tab: (input) => service.open(str(input.url), input.profile === undefined ? undefined : str(input.profile)),
-    browser_switch_tab: (input) => service.switch(tabId(input)), browser_close_tab: (input) => service.close(tabId(input)),
-    browser_snapshot: (input) => service.snapshot(tabId(input)), browser_read_page: (input) => service.readText(tabId(input)),
-    browser_screenshot: (input) => service.screenshot(tabId(input)), browser_navigate: (input) => service.navigate(tabId(input), str(input.url)),
-    browser_back: (input) => service.back(tabId(input)), browser_forward: (input) => service.forward(tabId(input)), browser_reload: (input) => service.reload(tabId(input)),
-    browser_click: (input) => service.click(tabId(input), Number(input.ref)),
-    browser_type: (input) => service.type(tabId(input), Number(input.ref), str(input.text), Boolean(input.submit)),
-    browser_select: (input) => service.select(tabId(input), Number(input.ref), str(input.value)),
-    browser_scroll: (input) => service.scroll(tabId(input), Number(input.dx) || 0, input.dy === undefined ? 600 : Number(input.dy)),
-    browser_press_key: (input) => service.pressKey(tabId(input), str(input.key))
-  }
-  const offs = provider.tools.map((tool) => api.commands.register({
-    id: commandId(tool.name), label: COMMAND_LABELS[tool.name], labelKey: `surfing.command.${commandId(tool.name)}`,
-    paletteSafe: false, agentVisibility: 'hidden', sideEffect: tool.sideEffect, timeoutMs: tool.timeoutMs, usage: usage(tool.name, tool.parameters),
-    outputSchema: surfingCommandResult(commandId(tool.name)), limits: { requestBytes: 1048576, responseBytes: 16777216 },
-    recovery: tool.sideEffect === 'read' ? 'observational' : 'non-replayable',
-    input: { schema: tool.parameters, fromCli: fromCli(tool.parameters), parse: (raw) => {
-      const value = raw === undefined ? {} : raw
-      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(uiText('surfing.error.input'))
-      const input = value as Record<string, unknown>
-      const fields = tool.parameters.properties as Record<string, { type?: string }>
-      for (const key of tool.parameters.required as string[] ?? []) if (input[key] === undefined || (key === 'instanceId' && !input[key])) throw new Error(uiText('surfing.error.required', { value: key }))
-      for (const [key, item] of Object.entries(input)) {
-        const field = fields[key]
-        if (!field) throw new Error(uiText('surfing.error.invalid', { value: key }))
-        if (field.type && typeof item !== field.type) throw new Error(uiText('surfing.error.invalid', { value: key }))
-        if (field.type === 'number' && !Number.isFinite(item)) throw new Error(uiText('surfing.error.invalid', { value: key }))
-      }
-      return structuredClone(input)
-    } },
-    preview: (input) => ({ action: commandId(tool.name), ...input }),
-    revision: async (input) => {
-      if (!input.instanceId) return null
-      const result = await service.list()
-      if (!result.ok) throw new Error(result.error || uiText('surfing.error.listTabs'))
-      const tab = result.data?.tabs.find((item) => item.instanceId === input.instanceId)
-      if (!tab) throw new Error(uiText('surfing.error.closedTab'))
-      return tab
-    },
-    run: async (input, context) => {
-      assertActive()
-      context.cancellation?.throwIfAborted()
-      const result = await actions[tool.name](input)
-      if (!result.ok) throw driverFailure(result, uiText('surfing.error.action'))
-      const value = result.data ?? { done: true }
-      return tool.sideEffect === 'write' ? { value, revert: null } : value
-    }
-  }))
-  return () => { active = false; offRealm(); offs.forEach((off) => off()) }
-}
-
-export function surfingAgentTools(service: SurfingBrowserService, api?: ValleyPluginApi, fetcher?: WebFetcher): AgentToolProvider {
-  const provider = browserTools(service, fetcher)
-  if (!api) return provider
-  return createAgentToolProvider(provider.tools.map((tool) => tool.name === FETCH_TOOL ? fetchTool(async (args, context) => {
-    const result = await api.commands.executeOwn(args.render === true ? 'fetch-rendered' : 'fetch', fetchInput(args), { ...context, autonomous: true })
-    if (!result.ok) throw new Error(result.error.message)
-    return formatFetchResult(result.value as WebFetchPage)
-  }) : ({
-    ...tool, commandId: commandId(tool.name),
-    run: async (input, context) => {
-      const result = await api.commands.executeOwn(commandId(tool.name), input, { ...context, autonomous: true })
-      if (!result.ok) throw new Error(result.error.message)
-      if (tool.name === 'browser_screenshot' && result.value && typeof result.value === 'object' && 'mime' in result.value && 'dataBase64' in result.value) return { text: `Screenshot of tab ${tabId(input)}.`, attachment: { mime: String(result.value.mime), dataBase64: String(result.value.dataBase64) } }
-      return typeof result.value === 'string' ? result.value : JSON.stringify(result.value)
-    }
-  })))
-}
+export const browserCommand = browser.run
+export const browserTabRevision = target.revision
+export const browserOpenTabRevision = newTab.revision

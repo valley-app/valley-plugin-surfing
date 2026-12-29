@@ -1,10 +1,11 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMockValleyApi } from './mock'
+import { createMockValleyApi, NS } from './mock'
 import { initRuntime } from '../src/runtime'
 import { isWebUrl, readShortcutUrl, writeShortcutUrl, UrlFileView } from '../src/UrlFileView'
-import { register } from '../src/index'
+import { FileView, register } from '../src/index'
+import { getStore } from '../src/store'
 import config from '../config.json'
 import type { MountedPluginView } from '@valley/plugin-sdk'
 
@@ -12,12 +13,12 @@ afterEach(cleanup)
 
 const original = '\uFEFF[InternetShortcut]\r\nURL=https://example.test/old?q=a=b#section\r\nIconIndex=0\r\nIconFile=favicon.ico\r\n'
 const path = 'Links/Website.url'
-const mountedView = (tabId: string): MountedPluginView => ({ mountId: `shortcut-${tabId}`, generation: 1, area: 'main', paneId: `pane-${tabId}`, tabId, filePath: path, pluginId: 'surfing' })
+const mountedView = (tabId: string): MountedPluginView => ({ mountId: `shortcut-${tabId}`, generation: 1, area: 'main', paneId: `pane-${tabId}`, tabId, filePath: path, pluginId: NS })
 
 function setup(content = original) {
   const mock = createMockValleyApi({ files: { [path]: content } })
   initRuntime(mock.api)
-  const view = render(<UrlFileView relPath={path} />)
+  const view = render(<UrlFileView surfaceId="file" relPath={path} />)
   return { ...mock, ...view }
 }
 
@@ -32,12 +33,12 @@ describe('Internet shortcut files', () => {
     const mock = createMockValleyApi({ files: { [path]: original } })
     initRuntime(mock.api)
     const first = mountedView('first'), second = mountedView('second')
-    const view = render(<><UrlFileView relPath={path} tab={{ id: first.tabId, folderPath: path }} mountedView={first} /><UrlFileView relPath={path} tab={{ id: second.tabId, folderPath: path }} mountedView={second} /></>)
+    const view = render(<><UrlFileView surfaceId="file" relPath={path} tab={{ id: first.tabId, folderPath: path }} mountedView={first} /><UrlFileView surfaceId="file" relPath={path} tab={{ id: second.tabId, folderPath: path }} mountedView={second} /></>)
     const inputs = screen.getAllByRole('textbox', { name: 'Shortcut URL' })
     await waitFor(() => inputs.forEach(input => expect(input).not.toBeDisabled()))
     fireEvent.change(inputs[0], { target: { value: 'https://first.test/fern' } })
     fireEvent.change(inputs[1], { target: { value: 'https://second.test/moss' } })
-    await expect(mock.api.realm.writeFile(path, 'External overwrite')).rejects.toMatchObject({ code: 'DIRTY_EDITOR' })
+    await expect(mock.editFile(path, 'External overwrite')).rejects.toMatchObject({ code: 'DIRTY_EDITOR' })
     fireEvent.click(screen.getAllByRole('button', { name: 'Save URL' })[0])
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save')
     expect(await mock.api.realm.readFile(path)).toBe(original)
@@ -49,7 +50,7 @@ describe('Internet shortcut files', () => {
     await waitFor(() => expect(inputs[0]).not.toBeDisabled())
     await waitFor(async () => expect(await mock.api.realm.readFile(path)).toBe(original.replace(readShortcutUrl(original), 'https://first.test/fern')))
     expect(mock.api.realm.editors.save).toHaveBeenLastCalledWith(first, expect.stringContaining('https://first.test/fern'), expect.any(Object), expect.any(String))
-    view.rerender(<><UrlFileView relPath={path} tab={{ id: first.tabId, folderPath: path }} mountedView={{ ...first }} /><UrlFileView relPath={path} tab={{ id: second.tabId, folderPath: path }} mountedView={{ ...second }} /></>)
+    view.rerender(<><UrlFileView surfaceId="file" relPath={path} tab={{ id: first.tabId, folderPath: path }} mountedView={{ ...first }} /><UrlFileView surfaceId="file" relPath={path} tab={{ id: second.tabId, folderPath: path }} mountedView={{ ...second }} /></>)
     expect(mock.api.realm.editors.register).toHaveBeenCalledTimes(2)
   })
 
@@ -57,7 +58,7 @@ describe('Internet shortcut files', () => {
     const mock = createMockValleyApi({ files: { [path]: original } })
     initRuntime(mock.api)
     const view = mountedView('frozen')
-    render(<UrlFileView relPath={path} tab={{ id: view.tabId, folderPath: path }} mountedView={view} />)
+    render(<UrlFileView surfaceId="file" relPath={path} tab={{ id: view.tabId, folderPath: path }} mountedView={view} />)
     const input = await address()
     let lease!: Awaited<ReturnType<typeof mock.prepareFileEditors>>
     await act(async () => { lease = await mock.prepareFileEditors(path) })
@@ -69,7 +70,7 @@ describe('Internet shortcut files', () => {
     await act(async () => { await lease.release() })
     fireEvent.change(input, { target: { value: 'https://released.test' } })
     expect(input).toHaveValue('https://released.test')
-    await expect(mock.api.drivers.files.writeFile(path, 'Overwrite')).rejects.toMatchObject({ code: 'DIRTY_EDITOR' })
+    await expect(mock.editFile(path, 'Overwrite')).rejects.toMatchObject({ code: 'DIRTY_EDITOR' })
     expect(await mock.api.realm.readFile(path)).toBe(original)
   })
 
@@ -79,7 +80,7 @@ describe('Internet shortcut files', () => {
     let props: React.ComponentProps<typeof mock.api.ui.BrowserGuest> | undefined
     mock.api.ui.BrowserGuest = value => { props = value; return <div /> }
     initRuntime(mock.api)
-    const view = render(<UrlFileView relPath={path} />)
+    const view = render(<UrlFileView surfaceId="file" relPath={path} />)
     await waitFor(() => expect(props?.audioManaged).toBe(true))
     act(() => props?.onEvent?.({ type: 'ready', guestId: 'shortcut-guest', url: readShortcutUrl(original) }))
     view.unmount()
@@ -110,14 +111,18 @@ describe('Internet shortcut files', () => {
     expect(() => writeShortcutUrl(original, value)).toThrow()
   })
 
-  it('registers an editable .url file view', async () => {
-    const mock = createMockValleyApi()
-    const registered = vi.spyOn(mock.api, 'registerView')
+  it('declares an editable .url file view, which the one file view shows with its status bar values', async () => {
+    const mock = createMockValleyApi({ files: { [path]: original } })
     const dispose = register(mock.api)
     try {
-      expect(config.fileViews['.url']).toMatchObject({ view: 'surfing.url', editable: true })
-      expect(registered).toHaveBeenCalledWith('surfing.url', UrlFileView)
-    } finally { await dispose() }
+      expect(config.fileViews['.url']).toMatchObject({ view: 'valley-app.surfing/file', editable: true })
+      expect(config.ui.views.file).toEqual({ export: 'FileView' })
+      await getStore()!.loadConfig()
+      render(<FileView surfaceId="file" relPath={path} />)
+      expect(await address()).toHaveValue(readShortcutUrl(original))
+      await waitFor(() => expect(mock.readPublished('footer', 'file')).toMatchObject({ items: { hostname: { text: 'example.test' }, profile: { text: 'Default' } } }))
+      expect(mock.readPublished('file', 'file')).toMatchObject({ path })
+    } finally { cleanup(); await dispose() }
   })
 
   it('renders the saved page and persists explicit edits before changing the preview', async () => {
@@ -156,7 +161,7 @@ describe('Internet shortcut files', () => {
     const input = await address()
     fireEvent.change(input, { target: { value: 'https://mine.test' } })
     const external = original.replace(readShortcutUrl(original), 'https://external.test')
-    await mock.api.realm.writeFile(path, external)
+    await mock.editFile(path,external)
     act(() => mock.emitRealmChanged({ changes: [{ relPath: path, kind: 'change' }] }))
     expect(input).toHaveValue('https://mine.test')
     fireEvent.click(screen.getByRole('button', { name: 'Save URL' }))
@@ -170,7 +175,7 @@ describe('Internet shortcut files', () => {
   it('reloads clean views on relevant external changes', async () => {
     const mock = setup()
     const input = await address()
-    await mock.api.realm.writeFile(path, '[InternetShortcut]\nURL=https://external.test')
+    await mock.editFile(path,'[InternetShortcut]\nURL=https://external.test')
     act(() => mock.emitRealmChanged({ changes: [{ relPath: 'Unrelated.url', kind: 'change' }] }))
     expect(input).toHaveValue(readShortcutUrl(original))
     act(() => mock.emitRealmChanged({ full: true }))
@@ -195,8 +200,8 @@ describe('Internet shortcut files', () => {
     initRuntime(mock.api)
     let resolve!: (file: Awaited<ReturnType<typeof mock.api.realm.readFileBaseline>>) => void
     vi.spyOn(mock.api.realm, 'readFileBaseline').mockImplementationOnce(() => new Promise(done => { resolve = done }))
-    const view = render(<UrlFileView relPath={path} />)
-    view.rerender(<UrlFileView relPath="Next.url" />)
+    const view = render(<UrlFileView surfaceId="file" relPath={path} />)
+    view.rerender(<UrlFileView surfaceId="file" relPath="Next.url" />)
     const input = await address()
     expect(input).toHaveValue('https://next.test')
     await act(async () => resolve({ content: original, baseline: null } as never))

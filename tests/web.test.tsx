@@ -1,20 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockValleyApi } from './mock'
+import { pluginHeaderBar } from '@valley/plugin-testkit'
+import { command, createMockValleyApi, NS, revisionOf, runCommand, viewOf } from './mock'
+import config from '../config.json'
 import { register } from '../src/index'
-import { registerWebCommands } from '../src/commands'
-import { createWebFetcher } from '../src/webFetch'
 import { initRuntime } from '../src/runtime'
 import { createStore, disposeStore, getStore, toUrl, WebStore } from '../src/store'
 import { clearWebContext, publishWebContext, requestWebNoteFromSelection } from '../src/webContext'
 import {
   TEXT_SELECTION_ACTION_V1,
-  METADATA_PANEL_SEGMENT_V1,
   PLUGIN_SURFACE_V1,
   WEB_ACTIVE_CONTEXT_V1,
-  WEB_NAVIGATOR_V1,
-  type MainWorkspaceViewProps
+  WEB_NAVIGATOR_V1
 } from '@valley/plugin-sdk'
 import {
   DEFAULT_SETTINGS,
@@ -52,13 +50,11 @@ describe('toUrl (address-bar URL vs query)', () => {
 
 describe('web plugin', () => {
   it('renders fixed browser profile facts as Markdown rows, without disabled inputs', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     try {
-      const segment = api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)
-        .find((provider) => provider.extension.id === 'surfing.profileProperties')!.extension
-      const subject = { pluginId: 'surfing', surface: 'main_workspace' as const, view: { profileId: INCOGNITO_PROFILE_ID } }
-      const { container } = render(React.createElement(React.Fragment, null, segment.render({ relPath: '', kind: 'unsupported', subject })))
+      const subject = { pluginId: NS, surface: 'main_workspace' as const, view: { profileId: INCOGNITO_PROFILE_ID } }
+      const { container } = render(React.createElement(viewOf('profileProperties'), { subject: { relPath: '', kind: 'unsupported', subject } }))
       expect(await screen.findByText(INCOGNITO_PROFILE_ID, { selector: 'dd' })).toHaveClass('props-info-value')
       expect([...container.querySelectorAll('.props-info-key')].map((element) => element.textContent)).toEqual(['Profile', 'Private', 'Agent'])
       expect([...container.querySelectorAll('.props-info-value')].map((element) => element.textContent)).toEqual([INCOGNITO_PROFILE_ID, 'common.yes', 'common.no'])
@@ -68,7 +64,7 @@ describe('web plugin', () => {
   })
 
   it('labels a Surfing tab opened without an instance id (New Tab) with its page title', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     try {
       const surface = api.interop.extensions.providers(PLUGIN_SURFACE_V1).find((provider) => provider.extension.surface === 'main_workspace')!.extension
@@ -80,7 +76,7 @@ describe('web plugin', () => {
   })
 
   it('restores explicit page and profile targets without focus, preserves private URLs, and returns structured browser results', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     const store = getStore()!
     const surface = api.interop.extensions.providers(PLUGIN_SURFACE_V1).find((provider) => provider.extension.surface === 'main_workspace')!.extension
@@ -89,7 +85,6 @@ describe('web plugin', () => {
     expect(api.workspace.openMainTab).not.toHaveBeenCalled()
     const snapshot = surface.getSnapshot('saved-tab')
     expect(snapshot?.item?.state).toMatchObject({ url: 'https://example.test/forest', profileId: 'default' })
-    expect(snapshot?.bookmark).toMatchObject({ itemId: snapshot.item?.id, state: { url: 'https://example.test/forest', profileId: 'default' } })
     expect(snapshot?.actions?.map((action) => [action.id, action.label])).toEqual([['favorite', 'Add to Favorites'], ['reading-list', 'Add page to Reading list']])
     await snapshot?.actions?.[1].onSelect?.({ newTab: false })
     expect(store.getSnapshot().readingList.map((page) => page.url)).toContain('https://example.test/forest')
@@ -105,18 +100,7 @@ describe('web plugin', () => {
     expect(opened).toMatchObject({ ok: true, value: { instanceId: expect.any(String), url: 'https://example.test/meadow' } })
     expect(await api.commands.executeOwn('browser-list-tabs')).toMatchObject({ ok: true, value: { tabs: expect.any(Array) } })
     expect(await api.commands.executeOwn('browser-close-tab', { instanceId: 'deleted-tab' })).toMatchObject({ ok: false })
-    expect(await api.commands.executeOwn('clip', {})).toMatchObject({ ok: false, error: { message: expect.stringContaining('instanceId is required') } })
-    dispose()
-  })
-
-  it('registers its workspace + panel views via register(api)', () => {
-    const { api } = createMockValleyApi()
-    const dispose = register(api)
-    const keys = (api.registerView as unknown as { mock: { calls: [string, unknown][] } }).mock.calls.map(
-      (c) => c[0]
-    )
-    expect(keys).toContain('surfing.page')
-    expect(keys).toContain('surfing.panel')
+    expect(await api.commands.executeOwn('clip', {})).toMatchObject({ ok: false, error: { message: expect.stringContaining('instanceId') } })
     dispose()
   })
 
@@ -153,7 +137,7 @@ describe('web plugin', () => {
     dispose()
   })
 
-  it('orders Reload, address and a round profile switch that moves the tab to another profile', async () => {
+  it('gives Valley the address, Reload and a profile menu that moves the tab to another profile', async () => {
     const { api } = createMockValleyApi()
     const dispose = register(api)
     await tick()
@@ -161,21 +145,22 @@ describe('web plugin', () => {
     store.renameProfile('default', 'Canopy')
     store.setProfileIcon('default', 'leaf')
     const instanceId = store.openTab('example.com', 'default')
-    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType<MainWorkspaceViewProps>][] } }).mock.calls
-      .find(([id]) => id === 'surfing.page')
-    render(React.createElement(call![1], { instanceId, navigation: { setController: vi.fn() } }))
-    const profile = screen.getByRole('button', { name: 'Profile: Canopy' })
-    expect(profile).toHaveAttribute('aria-haspopup', 'menu')
-    const toolbar = profile.closest('.web-toolbar')!
-    expect(toolbar.children).toHaveLength(3)
-    expect(toolbar.children[0]).toHaveClass('web-nav-group')
-    expect(toolbar.children[1]).toHaveClass('web-address')
-    expect(toolbar.children[2]).toBe(profile)
-    expect(toolbar.querySelector('.web-star')).toBeNull()
+    render(React.createElement(viewOf('page'), { instanceId }))
+    await act(tick)
+    expect(document.querySelector('.web-page button, .web-page input')).toBeNull()
+    const surface = api.interop.extensions.providers(PLUGIN_SURFACE_V1).find((provider) => provider.extension.surface === 'main_workspace')!.extension
+    const bar = pluginHeaderBar(surface, instanceId)
+    expect(bar.read()).toMatchObject({
+      address: { value: 'https://example.com' },
+      actions: [{ id: 'reload', label: 'Reload' }, { id: 'profile', label: 'Profile: Canopy', menu: true }]
+    })
+    const reload = vi.spyOn(store, 'reload').mockImplementation(() => {})
+    await bar.press('reload')
+    expect(reload).toHaveBeenCalledWith(instanceId)
     let second = ''
     await act(async () => { second = await store.createProfile('Meadow') })
     const openMenu = vi.spyOn(api.ui, 'openMenu').mockResolvedValue(null)
-    fireEvent.click(profile)
+    await bar.press('profile')
     const items = openMenu.mock.calls.at(-1)![0]
     expect(items.map((item) => item.id ?? item.type)).toEqual(['default', second, 'separator', 'edit-profile', 'private'])
     await act(async () => { items.find((item) => item.id === second)!.onSelect!({ newTab: false }) })
@@ -189,9 +174,7 @@ describe('web plugin', () => {
     const dispose = register(api)
     await tick()
     const instanceId = getStore()!.openTab('example.com', 'default')
-    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType<MainWorkspaceViewProps>][] } }).mock.calls
-      .find(([id]) => id === 'surfing.page')
-    render(React.createElement(call![1], { instanceId, navigation: { setController: vi.fn() } }))
+    render(React.createElement(viewOf('page'), { instanceId }))
     const loader = screen.getByRole('status', { name: 'Loads when visible…' })
     expect(loader.parentElement).toHaveClass('web-host')
     expect(loader.parentElement).toHaveAttribute('data-plugin-widget-layout', 'fill')
@@ -206,9 +189,7 @@ describe('web plugin', () => {
     const { api } = createMockValleyApi()
     const dispose = register(api)
     await tick()
-    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
-      .find(([id]) => id === 'surfing.panel')
-    render(React.createElement(call![1]))
+    render(React.createElement(viewOf('panel')))
     const reading = screen.getByTitle('Reading list')
     expect(reading.querySelectorAll('circle')).toHaveLength(2)
     cleanup()
@@ -223,9 +204,7 @@ describe('web plugin', () => {
     const tab = store.openTab('')
     store.reportUrl(tab, 'https://history.example/')
     await waitFor(() => expect(store.getSnapshot().history).toHaveLength(1))
-    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
-      .find(([id]) => id === 'surfing.panel')
-    render(React.createElement(call![1]))
+    render(React.createElement(viewOf('panel')))
     fireEvent.click(screen.getByTitle('Timeline'))
     const clear = await screen.findByRole('button', { name: 'Clear history' })
 
@@ -248,7 +227,7 @@ describe('web plugin', () => {
   })
 
   it('provides separate Profile and Website metadata tabs', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api, readPublished } = createMockValleyApi()
     const dispose = register(api)
     await tick()
     const store = getStore()!
@@ -269,29 +248,31 @@ describe('web plugin', () => {
       }
     })
     const subject = {
-      pluginId: 'surfing',
+      pluginId: NS,
       surface: 'main_workspace' as const,
       instanceId: 'stale-instance',
       view: { profileId: 'default' },
       item: { id: 'page', title: 'Example', state: { profileId: 'default', url: 'https://example.com/' } }
     }
-    const segments = api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1).map((provider) => provider.extension)
-    expect(segments.map((segment) => ({ id: segment.id, icon: segment.icon }))).toEqual([
+    expect(config.ui.propertiesSegments.map(({ id, icon }) => ({ id, icon }))).toEqual([
       { id: 'surfing.websiteProperties', icon: 'globe' },
       { id: 'surfing.profileProperties', icon: 'user' }
     ])
-    expect(await segments[1].inspect!({ relPath: '', kind: 'unsupported', subject })).toEqual([
+    const page = render(React.createElement(viewOf('page'), { instanceId }))
+    type Fact = { id: string; value: unknown; readOnly: boolean }
+    await waitFor(() => expect(readPublished('profile', 'page')).toEqual([
       expect.objectContaining({ id: 'profileId', value: 'default', readOnly: true }),
       expect.objectContaining({ id: 'private', value: false, readOnly: true }),
       expect.objectContaining({ id: 'assistant', value: true, readOnly: true })
-    ])
-    expect((await segments[0].inspect!({ relPath: '', kind: 'unsupported', subject })).map((field) => field.id)).toEqual([
+    ]))
+    const websiteFields = readPublished('website', 'page') as Fact[]
+    expect(websiteFields.map((field) => field.id)).toEqual([
       'icon', 'title', 'description', 'siteName', 'url', 'canonical', 'security', 'keywords', 'published', 'language', 'iconUrl', 'image'
     ])
-    const websiteFields = await segments[0].inspect!({ relPath: '', kind: 'unsupported', subject })
     expect(websiteFields.every((field) => field.readOnly === true)).toBe(true)
     expect(websiteFields.find((field) => field.id === 'security')).toMatchObject({ value: 'Unavailable' })
-    const { container } = render(React.createElement(React.Fragment, null, segments[0].render({ relPath: '', kind: 'unsupported', subject })))
+    page.unmount()
+    const { container } = render(React.createElement(viewOf('websiteProperties'), { subject: { relPath: '', kind: 'unsupported', subject } }))
     expect(await screen.findByText('Example')).toBeTruthy()
     expect(screen.getByText('https://example.com/')).toBeTruthy()
     expect(screen.getByText('Unavailable')).toBeTruthy()
@@ -316,9 +297,7 @@ describe('web plugin', () => {
     const original = store.openTab('example.com', 'default')
     const profileId = store.addProfile('Fungi')
     publishWebContext({ instanceId: original, url: 'https://example.com', title: 'Example' })
-    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
-      .find(([id]) => id === 'surfing.panel')
-    render(React.createElement(call![1]))
+    render(React.createElement(viewOf('panel')))
     fireEvent.click(document.querySelector('.web-profile-btn')!)
     const item = menus.at(-1)?.find((entry) => entry.id === profileId)
     await act(async () => {
@@ -343,22 +322,21 @@ describe('web plugin', () => {
     const { api, menus } = createMockValleyApi()
     const dispose = register(api)
     await tick()
-    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType<{ section?: string }>][] } }).mock.calls
-    render(React.createElement(call.find(([id]) => id === 'surfing.panel')![1]))
+    render(React.createElement(viewOf('panel')))
     fireEvent.click(document.querySelector('.web-profile-btn')!)
     const menu = menus.at(-1)!
     expect(menu.slice(-2).map((entry) => [entry.id, entry.label, entry.description])).toEqual([['edit-profile', 'Edit profile', undefined], ['private', 'New private tab', undefined]])
     act(() => { menu.at(-2)!.onSelect?.({ newTab: false }) })
     expect(api.workspace.openOwnSettings).toHaveBeenCalledWith('profiles')
     cleanup()
-    render(React.createElement(call.find(([id]) => id === 'surfing.settings')![1], { section: 'profiles' }))
+    render(React.createElement(viewOf('settings'), { section: 'profiles' }))
     expect(screen.getByRole('button', { name: 'Back to Profiles' })).toBeTruthy()
     cleanup()
     dispose()
   })
 
   it('keeps nothing from a private tab: no Timeline while it has focus, a fixed tab title, and a cleared session once the last one closes', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     vi.spyOn(api.drivers.browser, 'bindPartition').mockResolvedValue({ ok: true })
     const clear = vi.spyOn(api.drivers.browser, 'clearData').mockResolvedValue({ ok: true })
     const dispose = register(api)
@@ -366,8 +344,7 @@ describe('web plugin', () => {
     await waitFor(() => expect(clear).toHaveBeenCalledWith('web-incognito'))
     clear.mockClear()
     const store = getStore()!
-    const call = (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
-    render(React.createElement(call.find(([id]) => id === 'surfing.panel')![1]))
+    render(React.createElement(viewOf('panel')))
     fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
     expect(document.body.textContent).not.toContain('Private tabs keep nothing')
     let first = '', second = ''
@@ -441,35 +418,32 @@ describe('web plugin', () => {
   })
 
   it('registers the web:open/switch/close command bus and opens a tab on web:open', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
-    const ids = api.commands.list().map((c) => c.id)
-    expect(ids).toEqual(expect.arrayContaining(['surfing:open', 'surfing:switch', 'surfing:close']))
-    const res = await api.commands.execute('surfing:open', { url: 'example.com' })
+    for (const id of ['open', 'switch', 'close']) expect(command(id), id).toBeDefined()
+    const res = await api.commands.execute(`${NS}:open`, { url: 'example.com' })
     expect(res.ok).toBe(true)
     expect(Object.keys(getStore()!.getSnapshot().tabs)).toHaveLength(1)
     dispose()
   })
 
   it('opens surfing:open in a new workspace tab instead of replacing the active one', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
-    const res = await api.commands.execute('surfing:open', { url: 'example.com' })
+    const res = await api.commands.execute(`${NS}:open`, { url: 'example.com' })
     expect(res.ok).toBe(true)
     expect(api.workspace.openMainTab).toHaveBeenLastCalledWith({ instanceId: expect.any(String), title: 'example.com', newTab: true })
     dispose()
   })
 
   it('reveals tabs as an execute effect and refuses unknown tabs as not-applied before dispatch', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const mock = createMockValleyApi()
     const dispose = register(mock.api)
     try {
-      const command = (id: string) => mock.commands.find(entry => entry.id === id || entry.id.endsWith(`:${id}`))!
-      const run = (id: string, input: unknown) => command(id).run(command(id).input!.parse(input), { caller: 'agent' })
       expect(command('switch')).toMatchObject({ sideEffect: 'execute', recovery: 'non-replayable' })
       const opened = vi.mocked(mock.api.workspace.openMainTab).mock.calls.length, closed = vi.mocked(mock.api.workspace.closeMainTab).mock.calls.length
       for (const [id, input] of [['switch', { instanceId: 'missing' }], ['close', { instanceId: 'missing' }], ['browser-close-tab', { instanceId: 'missing' }], ['browser-click', { instanceId: 'missing', ref: 0 }], ['browser-navigate', { instanceId: 'missing', url: 'https://example.test' }]] as const) {
-        await expect(run(id, input), id).rejects.toMatchObject({ code: 'TARGET_NOT_FOUND', outcome: 'not-applied', retryable: false })
+        await expect(runCommand(id, input), id).rejects.toMatchObject({ code: 'TARGET_NOT_FOUND', outcome: 'not-applied', retryable: false })
       }
       expect(mock.api.workspace.openMainTab).toHaveBeenCalledTimes(opened)
       expect(mock.api.workspace.closeMainTab).toHaveBeenCalledTimes(closed)
@@ -482,11 +456,9 @@ describe('web plugin', () => {
   })
 
   it('refuses tab and profile writes after a realm switch as not-applied before any effect', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' }, realm: { path: '/mock/forest', name: 'forest', displayName: 'forest' } })
+    const mock = createMockValleyApi({ realm: { path: '/mock/forest', name: 'forest', displayName: 'forest' } })
     const dispose = register(mock.api)
     try {
-      const command = (id: string) => mock.commands.find(entry => entry.id === id || entry.id.endsWith(`:${id}`))!
-      const run = (id: string, input: unknown) => command(id).run(command(id).input!.parse(input), { caller: 'agent' })
       const opened = await mock.api.commands.executeOwn('open', { url: 'example.com' })
       if (!opened.ok) throw new Error(opened.error.message)
       const { instanceId } = opened.value as { instanceId: string }
@@ -494,42 +466,38 @@ describe('web plugin', () => {
       const store = getStore()!, effects = [vi.spyOn(store, 'deleteProfile'), vi.spyOn(store, 'clearHistory'), vi.spyOn(store, 'closeTab')]
       mock.emitState({ realm: { path: '/mock/other', name: 'other', displayName: 'other' } })
       const refusal = { code: 'OWNER_CHANGED', outcome: 'not-applied', retryable: false }
-      await expect(run('close', { instanceId }), 'close').rejects.toMatchObject(refusal)
-      await expect(run('delete-profile', { profileId: 'default' }), 'delete-profile').rejects.toMatchObject(refusal)
-      await expect(run('clear-history', { profileId: 'default' }), 'clear-history').rejects.toMatchObject(refusal)
+      await expect(runCommand('close', { instanceId }), 'close').rejects.toMatchObject(refusal)
+      await expect(runCommand('delete-profile', { profileId: 'default' }), 'delete-profile').rejects.toMatchObject(refusal)
+      await expect(runCommand('clear-history', { profileId: 'default' }), 'clear-history').rejects.toMatchObject(refusal)
       for (const effect of effects) expect(effect).not.toHaveBeenCalled()
     } finally { dispose() }
   })
 
   it('refuses stale, protected and missing profile writes as not-applied before any effect', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const mock = createMockValleyApi()
     const dispose = register(mock.api)
     try {
-      const command = (id: string) => mock.commands.find(entry => entry.id === id || entry.id.endsWith(`:${id}`))!
-      const run = (id: string, input: unknown) => command(id).run(command(id).input!.parse(input), { caller: 'agent' })
       const refused = (code: string) => ({ code, outcome: 'not-applied', retryable: false })
       const read = await mock.api.commands.executeOwn('read-profile-settings', { profileId: 'incognito' })
       if (!read.ok) throw new Error(read.error.message)
       const store = getStore()!, before = structuredClone(store.getSnapshot().profiles)
       const effects = [vi.spyOn(store, 'patchProfileSettings'), vi.spyOn(store, 'deleteProfile'), vi.spyOn(store, 'clearHistory')]
-      await expect(run('patch-profile-settings', { profileId: 'default', expectedRevision: '0'.repeat(64), patch: { name: 'Stale' } })).rejects.toMatchObject(refused('REVISION_CONFLICT'))
-      await expect(run('patch-profile-settings', { profileId: 'incognito', expectedRevision: (read.value as { revision: string }).revision, patch: { name: 'Public' } })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
-      await expect(run('patch-profile-settings', { profileId: 'missing', expectedRevision: '0'.repeat(64), patch: { name: 'Missing' } })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
-      await expect(run('delete-profile', { profileId: 'incognito' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
-      await expect(run('delete-profile', { profileId: 'default' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
-      await expect(run('delete-profile', { profileId: 'missing' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
-      await expect(run('clear-history', { profileId: 'missing' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
+      await expect(runCommand('patch-profile-settings', { profileId: 'default', expectedRevision: '0'.repeat(64), patch: { name: 'Stale' } })).rejects.toMatchObject(refused('REVISION_CONFLICT'))
+      await expect(runCommand('patch-profile-settings', { profileId: 'incognito', expectedRevision: (read.value as { revision: string }).revision, patch: { name: 'Public' } })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+      await expect(runCommand('patch-profile-settings', { profileId: 'missing', expectedRevision: '0'.repeat(64), patch: { name: 'Missing' } })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
+      await expect(runCommand('delete-profile', { profileId: 'incognito' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+      await expect(runCommand('delete-profile', { profileId: 'default' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+      await expect(runCommand('delete-profile', { profileId: 'missing' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
+      await expect(runCommand('clear-history', { profileId: 'missing' })).rejects.toMatchObject(refused('TARGET_NOT_FOUND'))
       for (const effect of effects) expect(effect).not.toHaveBeenCalled()
       expect(store.getSnapshot().profiles).toEqual(before)
     } finally { dispose() }
   })
 
   it('refuses saved-page and history writes whose pre-effect observation fails as not-applied', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const mock = createMockValleyApi()
     const dispose = register(mock.api)
     try {
-      const command = (id: string) => mock.commands.find(entry => entry.id === id || entry.id.endsWith(`:${id}`))!
-      const run = (id: string, input: unknown) => command(id).run(command(id).input!.parse(input), { caller: 'agent' })
       const refused = (code: string) => ({ code, outcome: 'not-applied', retryable: false })
       await mock.api.commands.executeOwn('list-profiles', {})
       const store = getStore()!, internals = store as unknown as { listLoads: Map<string, unknown>; listRevisions: Map<string, number> }
@@ -538,23 +506,23 @@ describe('web plugin', () => {
       const writes = () => backend.mock.calls.filter(([method]) => method === 'data.saved.set' || method === 'data.history.clear')
       await store.ensureProfileLoaded('default')
       internals.listRevisions.delete('saved:default:favorite')
-      await expect(run('save-page', page)).rejects.toMatchObject(refused('REVISION_CONFLICT'))
+      await expect(runCommand('save-page', page)).rejects.toMatchObject(refused('REVISION_CONFLICT'))
       backend.mockImplementation(async (method, input, options) => {
         if (method === 'data.saved.list' || method === 'data.history.list') throw new Error('Backend unavailable')
         return real(method, input, options)
       })
       internals.listLoads.clear()
-      await expect(run('save-page', page)).rejects.toMatchObject({ ...refused('ACTION_UNAVAILABLE'), message: 'Backend unavailable' })
-      await expect(run('remove-page', { ...page, kind: 'reading' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+      await expect(runCommand('save-page', page)).rejects.toMatchObject({ ...refused('ACTION_UNAVAILABLE'), message: 'Backend unavailable' })
+      await expect(runCommand('remove-page', { ...page, kind: 'reading' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
       store.reportUrl(store.openTab(''), 'https://forest.example/visit')
-      await expect(run('clear-history', { profileId: 'default' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
+      await expect(runCommand('clear-history', { profileId: 'default' })).rejects.toMatchObject(refused('ACTION_UNAVAILABLE'))
       expect(writes()).toEqual([])
       expect(store.isFavorite('default', page.url)).toBe(false)
     } finally { dispose() }
   })
 
   it('edits every profile setting through its typed owner command and rejects stale revisions', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     try {
       const read = await api.commands.executeOwn('read-profile-settings', { profileId: 'default' })
@@ -597,7 +565,7 @@ describe('web plugin', () => {
   })
 
   it('recovers profile commands after one failed profile write and refuses without effect while the state is unknown', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const mock = createMockValleyApi()
     const dispose = register(mock.api)
     try {
       await getStore()!.loadConfig()
@@ -621,8 +589,7 @@ describe('web plugin', () => {
       await getStore()!.flushProfiles()
       expect(getStore()!.getSnapshot().profileError).toContain('profile changed')
       const writes = call.mock.calls.filter(([method]) => method === 'data.profiles.set').length
-      const createProfile = mock.commands.find(entry => entry.id === 'create-profile' || entry.id.endsWith(':create-profile'))!
-      await expect(createProfile.run(createProfile.input!.parse({ name: 'Refused' }), { caller: 'agent' })).rejects.toMatchObject({ code: 'REVISION_CONFLICT', outcome: 'not-applied' })
+      await expect(runCommand('create-profile', { name: 'Refused' })).rejects.toMatchObject({ code: 'REVISION_CONFLICT', outcome: 'not-applied' })
       expect(call.mock.calls.filter(([method]) => method === 'data.profiles.set')).toHaveLength(writes)
       call.mockImplementation(real)
       await getStore()!.loadConfig()
@@ -631,41 +598,39 @@ describe('web plugin', () => {
   })
 
   it('refuses profile and browser-data commands before any effect as not-applied and keeps later failures unknown', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const mock = createMockValleyApi()
     const dispose = register(mock.api)
-    const command = (id: string) => mock.commands.find(entry => entry.id === id || entry.id.endsWith(`:${id}`))!
-    const run = (id: string, input: unknown): Promise<unknown> => { const entry = command(id); return Promise.resolve(entry.run(entry.input!.parse(input), { caller: 'agent' })) }
     try {
       await getStore()!.loadConfig()
       const call = vi.mocked(mock.api.backend.call)
       const writes = () => call.mock.calls.filter(([method]) => method === 'data.profiles.set').length
       const before = writes()
-      await expect(run('create-profile', { name: 'x'.repeat(501) })).rejects.toMatchObject({ code: 'INVALID_INPUT', outcome: 'not-applied', retryable: false })
+      await expect(runCommand('create-profile', { name: 'x'.repeat(501) })).rejects.toMatchObject({ code: 'INVALID_INPUT', outcome: 'not-applied', retryable: false })
       expect(writes()).toBe(before)
       expect(getStore()!.getSnapshot().profiles.some(profile => profile.name.startsWith('xxx'))).toBe(false)
 
       const bind = vi.spyOn(mock.api.drivers.browser, 'bindPartition').mockResolvedValueOnce({ ok: false, error: 'Partition unavailable' })
       const clear = vi.spyOn(mock.api.drivers.browser, 'clearData')
-      await expect(run('clear-browser-data', { profileId: 'default' })).rejects.toMatchObject({ code: 'ACTION_UNAVAILABLE', outcome: 'not-applied', message: 'Partition unavailable' })
+      await expect(runCommand('clear-browser-data', { profileId: 'default' })).rejects.toMatchObject({ code: 'ACTION_UNAVAILABLE', outcome: 'not-applied', message: 'Partition unavailable' })
       expect(clear).not.toHaveBeenCalled()
       bind.mockResolvedValue({ ok: true })
       clear.mockResolvedValueOnce({ ok: false, error: 'Clear failed' })
-      const unverified = await run('clear-browser-data', { profileId: 'default' }).catch((error: unknown) => error)
+      const unverified = await runCommand('clear-browser-data', { profileId: 'default' }).catch((error: unknown) => error)
       expect(unverified).toMatchObject({ message: 'Clear failed' })
       expect((unverified as { outcome?: unknown }).outcome).toBeUndefined()
       clear.mockResolvedValueOnce({ ok: false, error: 'Partition busy', code: 'ACTION_UNAVAILABLE', outcome: 'not-applied' } as never)
-      await expect(run('clear-browser-data', { profileId: 'default' })).rejects.toMatchObject({ code: 'ACTION_UNAVAILABLE', outcome: 'not-applied' })
+      await expect(runCommand('clear-browser-data', { profileId: 'default' })).rejects.toMatchObject({ code: 'ACTION_UNAVAILABLE', outcome: 'not-applied' })
 
       const created = await mock.api.commands.executeOwn('create-profile', { name: 'Fungi' }) as { ok: true; value: { id: string } }
       expect(created.ok).toBe(true)
       clear.mockResolvedValueOnce({ ok: false, error: 'Partition busy', code: 'ACTION_UNAVAILABLE', outcome: 'not-applied' } as never)
-      await expect(run('delete-profile', { profileId: created.value.id })).rejects.toMatchObject({ code: 'EFFECT_UNVERIFIED', outcome: 'unknown' })
+      await expect(runCommand('delete-profile', { profileId: created.value.id })).rejects.toMatchObject({ code: 'EFFECT_UNVERIFIED', outcome: 'unknown' })
       expect(getStore()!.getSnapshot().profiles.some(profile => profile.id === created.value.id)).toBe(false)
     } finally { dispose() }
   })
 
   it('enforces the normal-profile invariant through the plugin command API', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     const created = await api.commands.executeOwn('create-profile', { name: 'Fungi' })
     expect(created).toMatchObject({ ok: true, value: { name: 'Fungi' } })
@@ -731,7 +696,7 @@ describe('web store (open-tab persistence across reload)', () => {
   it('loadConfig restores the page each persisted tab was showing', async () => {
     const { api } = createMockValleyApi({
       datasets: {
-        'surfing.tabs': [
+        'valley-app.surfing/tabs': [
           { id: 'web-1', url: 'https://news.example', title: 'News', profileId: 'default' },
           { id: 'web-2', url: 'https://docs.example', title: 'Docs', profileId: 'gone' }
         ]
@@ -749,7 +714,7 @@ describe('web store (open-tab persistence across reload)', () => {
 
   it('a tab the user already navigated is not clobbered by the saved page', async () => {
     const { api } = createMockValleyApi({
-      datasets: { 'surfing.tabs': [{ id: 'web-1', url: 'https://old.example', title: '', profileId: 'default' }] }
+      datasets: { 'valley-app.surfing/tabs': [{ id: 'web-1', url: 'https://old.example', title: '', profileId: 'default' }] }
     })
     const store = createStore(api)
     // Page mounted + user navigated before the async restore landed.
@@ -768,7 +733,7 @@ describe('web store (open-tab persistence across reload)', () => {
       const a = store.openTab('example.com')
       store.reportUrl(a, 'https://example.com/article')
       await vi.advanceTimersByTimeAsync(500) // flush the debounced write
-      const saved = datasets.get('surfing.tabs') ?? []
+      const saved = datasets.get('valley-app.surfing/tabs') ?? []
       expect(saved).toEqual([{ id: a, url: 'https://example.com/article', title: '', profileId: 'default' }])
     } finally {
       vi.useRealTimers()
@@ -799,8 +764,8 @@ describe('web store (open-tab persistence across reload)', () => {
       }
       expect(counts.read + counts.write).toBeLessThanOrEqual(10)
       expect(counts.read).toBe(0)
-      expect((datasets.get('surfing.visits') ?? []).map(row => row.url)).toEqual([1, 2, 3, 4, 5].map(page => `https://forest.example/p/${page}`))
-      expect(datasets.get('surfing.tabs')).toEqual([{ id, url: 'https://forest.example/p/5', title: 'Page 5', profileId: 'default' }])
+      expect((datasets.get('valley-app.surfing/visits') ?? []).map(row => row.url)).toEqual([1, 2, 3, 4, 5].map(page => `https://forest.example/p/${page}`))
+      expect(datasets.get('valley-app.surfing/tabs')).toEqual([{ id, url: 'https://forest.example/p/5', title: 'Page 5', profileId: 'default' }])
       store.dispose()
     } finally {
       vi.useRealTimers()
@@ -812,7 +777,7 @@ describe('web store (open-tab persistence across reload)', () => {
     try {
       const { api, datasets } = createMockValleyApi({
         datasets: {
-          'surfing.tabs': [
+          'valley-app.surfing/tabs': [
             { id: 'web-open', url: 'https://open.example', title: 'Open', profileId: 'default' },
             { id: 'web-gone', url: 'https://gone.example', title: 'Gone', profileId: 'default' }
           ]
@@ -824,7 +789,7 @@ describe('web store (open-tab persistence across reload)', () => {
       expect(store.getTab('web-open')?.url).toBe('https://open.example')
       expect(store.getTab('web-gone')).toBeUndefined()
       await vi.advanceTimersByTimeAsync(500)
-      expect((datasets.get('surfing.tabs') ?? []).map(row => row.id)).toEqual(['web-open'])
+      expect((datasets.get('valley-app.surfing/tabs') ?? []).map(row => row.id)).toEqual(['web-open'])
       store.dispose()
     } finally {
       vi.useRealTimers()
@@ -844,7 +809,7 @@ describe('web store (open-tab persistence across reload)', () => {
       await second.loadConfig()
       await vi.advanceTimersByTimeAsync(1000)
       expect(second.getTab(id)).toBeUndefined()
-      expect(datasets.get('surfing.tabs')).toEqual([{ id, url: 'https://first.example', title: '', profileId: 'default' }])
+      expect(datasets.get('valley-app.surfing/tabs')).toEqual([{ id, url: 'https://first.example', title: '', profileId: 'default' }])
       first.dispose()
       second.dispose()
     } finally {
@@ -1112,11 +1077,11 @@ describe('saved-page helpers + permanent Incognito profile', () => {
     const profiles = store.getSnapshot().profiles
     expect(profiles.map((p) => p.id)).toEqual(['default', INCOGNITO_PROFILE_ID])
     expect(profiles.find((p) => p.id === INCOGNITO_PROFILE_ID)?.private).toBe(true)
-    expect((datasets.get('surfing.profiles') ?? []).map((r) => r.id)).toEqual(['default'])
+    expect((datasets.get('valley-app.surfing/profiles') ?? []).map((r) => r.id)).toEqual(['default'])
   })
 
   it('repairs an existing profile set so Incognito is always available', async () => {
-    const { api } = createMockValleyApi({ datasets: { 'surfing.profiles': [{ id: 'default', name: 'Default', createdAt: 0 }] } })
+    const { api } = createMockValleyApi({ datasets: { 'valley-app.surfing/profiles': [{ id: 'default', name: 'Default', createdAt: 0 }] } })
     const store = createStore(api)
     await store.loadConfig()
     expect(store.getSnapshot().profiles.map((p) => p.id)).toEqual(['default', INCOGNITO_PROFILE_ID])
@@ -1142,7 +1107,7 @@ describe('saved-page helpers + permanent Incognito profile', () => {
   it('preserves the Default profile when persisted custom profiles exist', async () => {
     const { api } = createMockValleyApi({
       datasets: {
-        'surfing.profiles': [
+        'valley-app.surfing/profiles': [
           { id: 'default', name: 'Default', createdAt: 0 },
           { id: 'p-fungi', name: 'Fungi', createdAt: 1 }
         ]
@@ -1163,11 +1128,11 @@ describe('web store (favorites)', () => {
 
     expect(await store.toggleFavorite('default', page)).toBe(true)
     expect(store.isFavorite('default', page.url)).toBe(true)
-    expect((datasets.get('surfing.saved_pages') ?? []).filter((r) => r.kind === 'favorite').map((r) => r.url)).toEqual(['https://fav.example'])
+    expect((datasets.get('valley-app.surfing/saved_pages') ?? []).filter((r) => r.kind === 'favorite').map((r) => r.url)).toEqual(['https://fav.example'])
 
     expect(await store.toggleFavorite('default', page)).toBe(false)
     expect(store.isFavorite('default', page.url)).toBe(false)
-    expect((datasets.get('surfing.saved_pages') ?? []).filter((r) => r.kind === 'favorite')).toEqual([])
+    expect((datasets.get('valley-app.surfing/saved_pages') ?? []).filter((r) => r.kind === 'favorite')).toEqual([])
   })
 
   it('keeps favorites isolated per profile', async () => {
@@ -1190,13 +1155,13 @@ describe('web store (reading list)', () => {
     const store = createStore(api)
     await store.addToReadingList('default', { url: 'https://one.example', title: 'One', ts: 1 })
     await store.addToReadingList('default', { url: 'https://two.example', title: 'Two', ts: 2 })
-    expect((datasets.get('surfing.saved_pages') ?? []).filter((r) => r.kind === 'reading').map((r) => r.url)).toEqual([
+    expect((datasets.get('valley-app.surfing/saved_pages') ?? []).filter((r) => r.kind === 'reading').map((r) => r.url)).toEqual([
       'https://two.example',
       'https://one.example'
     ])
 
     await store.removeFromReadingList('default', 'https://one.example')
-    expect((datasets.get('surfing.saved_pages') ?? []).filter((r) => r.kind === 'reading').map((r) => r.url)).toEqual(['https://two.example'])
+    expect((datasets.get('valley-app.surfing/saved_pages') ?? []).filter((r) => r.kind === 'reading').map((r) => r.url)).toEqual(['https://two.example'])
   })
 })
 
@@ -1215,8 +1180,8 @@ describe('web store (folders)', () => {
     await store.renameSavedFolder('default', 'favorite', docs, 'Documents')
     expect(store.getSnapshot().favoriteFolders).toEqual([{ id: work, name: 'Work' }, { id: docs, name: 'Documents', parentId: work }, { id: deep, name: 'Deep', parentId: docs }])
     expect(store.getSnapshot().favorites).toEqual([{ url: b, title: 'B', ts: 2 }, { url: a, title: 'Renamed', ts: 1, folderId: deep }])
-    expect(datasets.get('surfing.saved_pages')?.find((row) => row.url === a)).toMatchObject({ folderId: deep, title: 'Renamed' })
-    expect(datasets.get('surfing.saved_folders')).toHaveLength(3)
+    expect(datasets.get('valley-app.surfing/saved_pages')?.find((row) => row.url === a)).toMatchObject({ folderId: deep, title: 'Renamed' })
+    expect(datasets.get('valley-app.surfing/saved_folders')).toHaveLength(3)
 
     await store.moveSaved('default', 'favorite', { type: 'folder', id: work }, deep, 0)
     expect(store.getSnapshot().favoriteFolders.find((folder) => folder.id === work)?.parentId).toBeUndefined()
@@ -1228,13 +1193,12 @@ describe('web store (folders)', () => {
     await store.deleteSavedFolder('default', 'favorite', work)
     expect(store.getSnapshot().favoriteFolders).toEqual([])
     expect(store.getSnapshot().favorites.map((page) => page.url)).toEqual([b, c])
-    expect(datasets.get('surfing.saved_folders') ?? []).toEqual([])
+    expect(datasets.get('valley-app.surfing/saved_folders') ?? []).toEqual([])
   })
 })
 
 describe('sidebar lists', () => {
-  const panelView = (api: ReturnType<typeof createMockValleyApi>['api']) => (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
-    .find(([id]) => id === 'surfing.panel')![1]
+  const panelView = (_api: ReturnType<typeof createMockValleyApi>['api']) => viewOf('panel')
   const dataTransfer = () => ({ setData: vi.fn(), getData: vi.fn(() => ''), effectAllowed: '', dropEffect: '' })
 
   it('shows favorites with their site icon on the left, renames them, makes folders and drops pages into them', async () => {
@@ -1328,21 +1292,21 @@ describe('sidebar lists', () => {
       const tab = store.openTab('https://github.example/')
       store.setTitle(tab, 'GitHub')
       store.reportUrl(tab, 'https://news.example/story')
-      expect(datasets.get('surfing.visits') ?? []).toEqual([])
+      expect(datasets.get('valley-app.surfing/visits') ?? []).toEqual([])
       expect((await store.readHistory('default')).map((entry) => [entry.url, entry.title])).toEqual([['https://news.example/story', '']])
       store.reportUrl(tab, 'https://news.example/other')
       store.setTitle(tab, 'Other story')
       await vi.advanceTimersByTimeAsync(100)
-      expect((datasets.get('surfing.visits') ?? []).map((row) => [row.url, row.title])).toEqual([
+      expect((datasets.get('valley-app.surfing/visits') ?? []).map((row) => [row.url, row.title])).toEqual([
         ['https://news.example/story', ''],
         ['https://news.example/other', 'Other story']
       ])
       store.setTitle(tab, 'Other story, updated')
       await vi.advanceTimersByTimeAsync(100)
-      expect((datasets.get('surfing.visits') ?? []).find((row) => row.url === 'https://news.example/other')?.title).toBe('Other story, updated')
+      expect((datasets.get('valley-app.surfing/visits') ?? []).find((row) => row.url === 'https://news.example/other')?.title).toBe('Other story, updated')
       store.reportUrl(tab, 'https://news.example/third')
       await vi.advanceTimersByTimeAsync(1600)
-      expect((datasets.get('surfing.visits') ?? []).find((row) => row.url === 'https://news.example/third')?.title).toBe('Other story, updated')
+      expect((datasets.get('valley-app.surfing/visits') ?? []).find((row) => row.url === 'https://news.example/third')?.title).toBe('Other story, updated')
       store.dispose()
     } finally {
       vi.useRealTimers()
@@ -1592,24 +1556,22 @@ describe('clipping document revisions', () => {
       realm: { path: '/mock/forest', name: 'forest', displayName: 'forest' },
       files: existing ? { [path]: prior } : {}
     })
-    initRuntime(mock.api)
-    const store = createStore(mock.api)
+    const unregister = register(mock.api)
+    const store = getStore()!
     vi.spyOn(store, 'browserReadHtml').mockResolvedValue({ ok: true, data: {
       url: 'https://example.test/forest', title: 'Forest field notes',
       html: `<html><head><title>Forest field notes</title></head><body><article><h1>Forest field notes</h1><p>${'The forest study records moss, ferns and diverse woodland habitats. '.repeat(8)}</p></article></body></html>`
     } })
-    const unregister = registerWebCommands(mock.api, store, createWebFetcher(mock.api, store))
-    disposers.push(async () => { await unregister(); await disposeStore(mock.api, store) })
-    const clip = (collision = 'overwrite') => mock.api.commands.execute('surfing:clip', { instanceId: 'source', collision })
-    const runClip = () => { const command = mock.commands.find(entry => entry.id === 'clip' || entry.id.endsWith(':clip'))!; return command.run(command.input!.parse({ instanceId: 'source', collision: 'overwrite' }), { caller: 'agent' }) }
+    disposers.push(async () => { await unregister() })
+    const clip = (collision = 'overwrite') => mock.api.commands.executeOwn('clip', { instanceId: 'source', collision })
+    const runClip = () => runCommand('clip', { instanceId: 'source', collision: 'overwrite' })
     return { ...mock, store, unregister, clip, runClip }
   }
   afterEach(async () => { for (const dispose of disposers.splice(0)) await dispose() })
 
   it('refuses an unreadable source tab in its revision observation as not-applied', async () => {
     const mock = fixture()
-    const command = mock.commands.find(entry => entry.id === 'clip' || entry.id.endsWith(':clip'))!
-    const observe = () => (command.revision as (input: unknown) => Promise<unknown>)(command.input!.parse({ instanceId: 'source' }))
+    const observe = () => revisionOf('clip', { instanceId: 'source' })
     vi.mocked(mock.store.browserReadHtml).mockResolvedValue({ ok: false, error: 'Tab closed', code: 'TARGET_NOT_FOUND', outcome: 'not-applied' } as never)
     await expect(observe()).rejects.toMatchObject({ code: 'TARGET_NOT_FOUND', outcome: 'not-applied', retryable: false, message: 'Tab closed' })
     vi.mocked(mock.store.browserReadHtml).mockResolvedValue({ ok: false, error: 'Page unreadable' } as never)
@@ -1651,7 +1613,7 @@ describe('clipping document revisions', () => {
     const mock = fixture()
     const write = vi.mocked(mock.api.realm.writeTextDocumentGuarded).getMockImplementation()!
     vi.mocked(mock.api.realm.writeTextDocumentGuarded).mockImplementationOnce(async (...args) => {
-      await mock.api.realm.writeFile(path, 'Newer editor draft')
+      await mock.editFile(path, 'Newer editor draft')
       return write(...args)
     })
     await expect(mock.runClip()).rejects.toMatchObject({ code: 'REVISION_CONFLICT', outcome: 'not-applied' })
@@ -1709,8 +1671,8 @@ describe('clipping document revisions', () => {
     await mock.clip()
     if (direction === 'redo') await mock.busUndo[0].undo()
     const content = await mock.api.realm.readFile(path)
-    await mock.api.realm.writeFile(path, `${content}new`)
-    await mock.api.realm.writeFile(path, content)
+    await mock.editFile(path, `${content}new`)
+    await mock.editFile(path, content)
     const read = vi.spyOn(mock.api.realm, 'readTextDocument')
     await expect(mock.busUndo[0][direction]!()).rejects.toThrow()
     expect(read).not.toHaveBeenCalled()
@@ -1723,7 +1685,7 @@ describe('clipping document revisions', () => {
     vi.mocked(mock.api.realm.writeTextDocumentGuarded).mockImplementationOnce(async (...args) => {
       const result = await write(...args)
       if (!result.ok) return result
-      await mock.api.realm.writeFile(path, `${args[1]}Newer typing`)
+      await mock.editFile(path, `${args[1]}Newer typing`)
       return { ok: true, revisionToken: null, editorConflict: true }
     })
     expect((await mock.clip()).ok).toBe(true)
@@ -1736,7 +1698,7 @@ describe('clipping document revisions', () => {
     expect((await mock.clip()).ok).toBe(true)
     expect(mock.api.realm.createTextDocumentGuarded).toHaveBeenCalledWith(path, expect.any(String))
     await mock.busUndo[0].undo()
-    await mock.api.realm.writeFile(path, 'Replacement')
+    await mock.editFile(path, 'Replacement')
     await expect(mock.busUndo[0].redo!()).rejects.toThrow()
     expect(await mock.api.realm.readFile(path)).toBe('Replacement')
   })
@@ -1761,7 +1723,7 @@ describe('clipping document revisions', () => {
     const create = vi.mocked(mock.api.realm.createTextDocumentGuarded).getMockImplementation()!
     vi.mocked(mock.api.realm.createTextDocumentGuarded).mockImplementationOnce(async (...args) => {
       const result = await create(...args)
-      await mock.api.realm.writeFile(path, `${args[1]}Newer typing`)
+      await mock.editFile(path, `${args[1]}Newer typing`)
       return result
     })
     expect((await mock.clip()).ok).toBe(true)
@@ -1883,8 +1845,6 @@ describe('clipping document revisions', () => {
 
 describe('plain click opens in the same tab, Mod or middle click in a new tab', () => {
   const auxClick = (element: Element) => fireEvent(element, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
-  const panel = (api: ReturnType<typeof createMockValleyApi>['api']) => (api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls
-    .find(([id]) => id === 'surfing.panel')![1]
 
   it('opens a website link in place and in a new tab when the link broker asks for one', async () => {
     const { api } = createMockValleyApi()
@@ -1912,7 +1872,7 @@ describe('plain click opens in the same tab, Mod or middle click in a new tab', 
     await waitFor(() => expect(store.getSnapshot().history).toHaveLength(1))
     const focused = store.openTab('https://canopy.example/')
     publishWebContext({ instanceId: focused, url: 'https://canopy.example/', title: 'Canopy' })
-    render(React.createElement(panel(api)))
+    render(React.createElement(viewOf('panel')))
     fireEvent.click(screen.getByTitle('Timeline'))
     const row = (await screen.findAllByRole('button')).find((button) => button.classList.contains('web-list-open'))!
     const openMainTab = vi.mocked(api.workspace.openMainTab)
@@ -1942,7 +1902,7 @@ describe('per-profile Private and Assistant', () => {
   afterEach(() => { cleanup() })
 
   it('runs a private profile in memory with no Timeline and a fixed tab title, keeping its favorites', async () => {
-    const { api, datasets } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api, datasets } = createMockValleyApi()
     vi.spyOn(api.drivers.browser, 'bindPartition').mockResolvedValue({ ok: true })
     const clear = vi.spyOn(api.drivers.browser, 'clearData').mockResolvedValue({ ok: true })
     const dispose = register(api)
@@ -1957,23 +1917,23 @@ describe('per-profile Private and Assistant', () => {
     store.reportUrl(tab, 'https://before.example/')
     await waitFor(() => expect(store.getSnapshot().history).toHaveLength(1))
     await api.backend.call('data.history.append', { profileId: fungi, page: { url: 'https://stored.example/', title: 'Stored', ts: 1 }, id: 'stored-visit' })
-    expect((datasets.get('surfing.visits') ?? []).filter((row) => row.profileId === fungi).length).toBeGreaterThan(0)
+    expect((datasets.get('valley-app.surfing/visits') ?? []).filter((row) => row.profileId === fungi).length).toBeGreaterThan(0)
     clear.mockClear()
 
     await store.patchProfileSettings(fungi, { private: true })
     expect(clear).toHaveBeenCalledWith(`persist:web_${fungi}`)
     expect(store.guestTarget(tab)?.partition).toBe(`web_${fungi}`)
     expect(store.getSnapshot().history).toEqual([])
-    expect((datasets.get('surfing.visits') ?? []).filter((row) => row.profileId === fungi)).toEqual([])
+    expect((datasets.get('valley-app.surfing/visits') ?? []).filter((row) => row.profileId === fungi)).toEqual([])
     store.reportUrl(tab, 'https://after.example/')
     await tick()
     expect(store.getSnapshot().history).toEqual([])
     expect(await store.readHistory(fungi)).toEqual([])
-    expect((datasets.get('surfing.visits') ?? []).filter((row) => row.profileId === fungi)).toEqual([])
+    expect((datasets.get('valley-app.surfing/visits') ?? []).filter((row) => row.profileId === fungi)).toEqual([])
     expect(store.getSnapshot().favorites.map((page) => page.url)).toEqual(['https://fav.example/'])
     store.setTitle(tab, 'Secret search')
     expect(api.workspace.setMainTabTitle).toHaveBeenLastCalledWith('Private tab', tab)
-    render(React.createElement((api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls.find(([id]) => id === 'surfing.panel')![1]))
+    render(React.createElement(viewOf('panel')))
     fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
     expect(document.body.textContent).toContain('Private tabs keep nothing')
 
@@ -1985,7 +1945,7 @@ describe('per-profile Private and Assistant', () => {
   })
 
   it('hides a profile with Assistant off from the assistant and refuses its tabs by name', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     await tick()
     const store = getStore()!
@@ -2021,11 +1981,11 @@ describe('per-profile Private and Assistant', () => {
   })
 
   it('hides the sidebar Assistant list while the shown profile has Assistant off, falling back to Favorites', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     await tick()
     const store = getStore()!
-    render(React.createElement((api.registerView as unknown as { mock: { calls: [string, React.ComponentType][] } }).mock.calls.find(([id]) => id === 'surfing.panel')![1]))
+    render(React.createElement(viewOf('panel')))
     fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
     expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-pressed', 'true')
     await act(async () => { await store.patchProfileSettings('default', { assistant: false }) })
@@ -2037,7 +1997,7 @@ describe('per-profile Private and Assistant', () => {
   })
 
   it('opens assistant tabs in the named profile, else the active one when allowed, else the first allowed', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     const dispose = register(api)
     await tick()
     const store = getStore()!

@@ -56,6 +56,8 @@ export interface WebTabState {
   profileId: string
   metadata?: WebPageMetadata
   connection?: PluginBrowserConnection
+  /** What the person entered, while it is no web address; the tab stays on the page it shows. */
+  refusedAddress?: string
 }
 
 interface GuestTarget { readonly instanceId: string; readonly profileId: string; readonly partition: string }
@@ -222,6 +224,22 @@ export function toUrl(input: string, engine: SearchEngineId = 'google'): string 
   return searchUrl(engine, s)
 }
 
+/** Whether a tab can show `url`: Valley's browser guests take http and https only, and refuse to mount with anything else. */
+export function isWebAddress(url: string): boolean {
+  if (!/^https?:\/\//i.test(url) || url.length > 8192) return false
+  try { return Boolean(new URL(url).hostname) } catch { return false }
+}
+
+/** The page a tab without an address opens. */
+export function homeUrl({ homepage, searchEngine }: WebSettings): string {
+  const url = toUrl(homepage, searchEngine)
+  return isWebAddress(url) ? url : 'https://www.google.com'
+}
+
+/** How long a load Surfing started itself may take, and how long its page may still redirect once it is there. */
+const QUIET_LOAD_MS = 30_000
+const QUIET_REDIRECT_MS = 2_000
+
 export class WebStore {
   readonly api: ValleyPluginApi
   private listeners = new Set<() => void>()
@@ -263,6 +281,10 @@ export class WebStore {
   private lastHistoryTs = new Map<string, number>()
   /** Each tab's latest recorded visit, so the page title that arrives after the URL lands on that visit. */
   private tabVisits = new Map<string, { profileId: string; id: string; url: string }>()
+  /** Tabs that are loading a page nobody asked for just now (a restored tab, a step of Back), with the time until which their addresses are no visits. */
+  private quiet = new Map<string, number>()
+  /** Tabs whose address a person entered or opened, until the page reports: a visit also when it reports that same address. The value is the title known by then. */
+  private enteredVisits = new Map<string, string>()
   /** Visits shown already but written once their page title arrives (or after VISIT_TITLE_WAIT_MS). */
   private pendingVisits = new Map<string, { profileId: string; page: { url: string; title: string; ts: number }; timer: ReturnType<typeof setTimeout> }>()
   private adblockTimer: number | null = null
@@ -366,7 +388,7 @@ export class WebStore {
     const cur = this.snap.tabs[id]
     if (!cur) return false
     const next = { ...cur, ...p }
-    if (next.url === cur.url && next.title === cur.title && next.profileId === cur.profileId && JSON.stringify(next.metadata) === JSON.stringify(cur.metadata) && JSON.stringify(next.connection) === JSON.stringify(cur.connection)) return false
+    if (next.url === cur.url && next.title === cur.title && next.profileId === cur.profileId && JSON.stringify(next.metadata) === JSON.stringify(cur.metadata) && JSON.stringify(next.connection) === JSON.stringify(cur.connection) && next.refusedAddress === cur.refusedAddress) return false
     this.setSnap({ tabs: { ...this.snap.tabs, [id]: next } })
     this.persistTabs()
     return true
@@ -460,7 +482,7 @@ export class WebStore {
             ? r.profileId
             : normalProfileId
         restored[id] = {
-          url: typeof r.url === 'string' ? r.url : '',
+          url: typeof r.url === 'string' && isWebAddress(r.url) ? r.url : '',
           title: typeof r.title === 'string' ? r.title : '',
           profileId
         }
@@ -477,7 +499,7 @@ export class WebStore {
     for (const [id, t] of Object.entries(restored)) {
       const cur = tabs[id]
       if (!cur && !open.has(id) && !this.hosts.has(id) && id !== '__single') { dropped = true; continue }
-      if (!cur || !cur.url) tabs[id] = t
+      if (!cur || !cur.url) { tabs[id] = t; this.loadQuietly(id, t.url) }
     }
     const remounted = new Set<string>()
     for (const [id, tab] of Object.entries(tabs)) {
@@ -924,8 +946,13 @@ export class WebStore {
     this.setSnap(profileId === this.snap.activeProfileId ? this.listSnapshot(profileId) : {})
   }
 
+  /** Whether a page is in a loaded list; false for a profile whose lists are not loaded. */
+  isSaved(profileId: string, kind: 'favorite' | 'reading', url: string): boolean {
+    return ((kind === 'favorite' ? this.favCache : this.readingCache).get(profileId) ?? []).some((p) => p.url === url)
+  }
+
   isFavorite(profileId: string, url: string): boolean {
-    return (this.favCache.get(profileId) ?? []).some((p) => p.url === url)
+    return this.isSaved(profileId, 'favorite', url)
   }
 
   /** Toggle a page in a profile's favorites (dedup by url). Returns the new state.
@@ -1283,28 +1310,54 @@ export class WebStore {
    *  profile); returns its `instanceId`. */
   openTab(input = '', profileId = this.snap.activeProfileId): string {
     const id = genId()
-    const url = input.trim() ? toUrl(input, this.snap.settings.searchEngine) : ''
-    this.setSnap({ tabs: { ...this.snap.tabs, [id]: { url, title: '', profileId } } })
+    this.enteredVisits.set(id, '')
+    this.setSnap({ tabs: { ...this.snap.tabs, [id]: { ...this.entered(input), title: '', profileId } } })
     this.persistTabs()
     return id
+  }
+
+  /** What an entered text opens: a page, or nothing for an address of another kind (`file://…`). */
+  entered(input: string): { url: string; refusedAddress?: string } {
+    const url = input.trim() ? toUrl(input, this.snap.settings.searchEngine) : ''
+    return !url || isWebAddress(url) ? { url } : { url: '', refusedAddress: input.trim() }
   }
 
   /** Ensure a record exists (a reload restored the Notes tab but emptied the store). */
   ensureTab(id: string): void {
     if (!this.snap.tabs[id]) {
       this.setSnap({ tabs: { ...this.snap.tabs, [id]: { url: '', title: '', profileId: this.snap.activeProfileId } } })
+      if (!this.tabsLoaded) this.loadQuietly(id, '')
     }
+  }
+
+  /** The next load of this tab is Surfing's own, so the Timeline takes none of its addresses. A guest already on `url` loads nothing. */
+  private loadQuietly(id: string, url: string): void {
+    this.enteredVisits.delete(id)
+    if (url && this.guestCall(id, (view) => view.getURL(), '') === url) this.quiet.delete(id)
+    else this.quiet.set(id, Date.now() + QUIET_LOAD_MS)
+  }
+
+  /** A visit counts again: the person navigates, or Surfing's own load is over. */
+  private isQuiet(id: string): boolean {
+    const until = this.quiet.get(id)
+    if (until === undefined) return false
+    if (Date.now() <= until) return true
+    this.quiet.delete(id)
+    return false
   }
 
   getTab(id: string): WebTabState | undefined {
     return this.snap.tabs[id]
   }
 
-  restoreTab(id: string, tab: WebTabState): void {
+  /** Show a page in a tab. `own`: Valley puts back what stood there (a restart, a bookmark, Back), which is no visit. */
+  restoreTab(id: string, tab: WebTabState, own = false): void {
     if (!this.snap.profiles.some((profile) => profile.id === tab.profileId)) throw new Error(uiText('surfing.error.profile'))
     const previous = this.snap.tabs[id]
     if (previous?.profileId !== tab.profileId) this.disposeView(id)
     else if (previous?.url !== tab.url) this.invalidateGuestRead(id)
+    if (own) this.loadQuietly(id, tab.url)
+    else { this.quiet.delete(id); this.enteredVisits.set(id, tab.title) }
     this.setSnap({ tabs: { ...this.snap.tabs, [id]: { ...tab } } })
     this.persistTabs()
     this.drive(id)
@@ -1385,6 +1438,7 @@ export class WebStore {
   }
 
   browserNavigate(instanceId: string, url: string): Promise<BrowserActionResult> {
+    this.quiet.delete(instanceId)
     this.invalidateGuestRead(instanceId)
     return this.browserGuest(instanceId, (guestId) => this.api.drivers.browser.navigate(guestId, url))
   }
@@ -1406,8 +1460,12 @@ export class WebStore {
 
   /** Address-bar / panel navigation (normalizes input + drives the guest). */
   navigate(id: string, input: string): void {
-    const url = toUrl(input, this.snap.settings.searchEngine)
-    if (this.patch(id, { url, metadata: undefined, connection: undefined })) {
+    const { url, refusedAddress } = this.entered(input)
+    if (refusedAddress) { this.patch(id, { refusedAddress }); return }
+    this.quiet.delete(id)
+    const shown = this.snap.tabs[id]
+    if (shown) this.enteredVisits.set(id, sameOrigin(shown.url, url) ? shown.title : '')
+    if (this.patch(id, { url, metadata: undefined, connection: undefined, refusedAddress })) {
       this.invalidateGuestRead(id)
       this.drive(id)
       this.updateWorkspaceTabTitle(id)
@@ -1418,14 +1476,16 @@ export class WebStore {
   reportUrl(id: string, url: string): void {
     const previous = this.snap.tabs[id]?.url
     const changed = previous !== url
+    const entered = this.enteredVisits.get(id)
+    this.enteredVisits.delete(id)
     if (changed) this.invalidateGuestRead(id)
-    if (this.patch(id, { url, ...(changed ? { metadata: undefined, connection: undefined } : {}) })) {
+    if (this.patch(id, { url, ...(changed ? { metadata: undefined, connection: undefined, refusedAddress: undefined } : {}) }) || entered !== undefined) {
       const tab = this.snap.tabs[id]
       if (tab) {
         const earlier = this.tabVisits.get(id)
         if (earlier) this.flushVisit(earlier.id)
         // The title still belongs to the page before; it carries over only within one site, and the new page's title follows in setTitle.
-        const visit = this.appendHistory(tab.profileId, url, sameOrigin(previous, url) ? tab.title : '')
+        const visit = this.isQuiet(id) ? undefined : this.appendHistory(tab.profileId, url, sameOrigin(previous, url) ? entered ?? tab.title : '')
         if (visit) this.tabVisits.set(id, { profileId: tab.profileId, id: visit, url })
         else this.tabVisits.delete(id)
       }
@@ -1458,6 +1518,8 @@ export class WebStore {
     const visit = this.tabVisits.get(id)
     if (visit) this.flushVisit(visit.id)
     this.tabVisits.delete(id)
+    this.quiet.delete(id)
+    this.enteredVisits.delete(id)
     if (this.snap.tabs[id]) {
       const rest: Record<string, WebTabState> = {}
       for (const [k, v] of Object.entries(this.snap.tabs)) if (k !== id) rest[k] = v
@@ -1495,10 +1557,12 @@ export class WebStore {
     }
   }
   goBack(id: string): void {
+    this.quiet.delete(id)
     this.invalidateGuestRead(id)
     this.guestCall(id, (v) => v.goBack(), undefined)
   }
   goForward(id: string): void {
+    this.quiet.delete(id)
     this.invalidateGuestRead(id)
     this.guestCall(id, (v) => v.goForward(), undefined)
   }
@@ -1656,9 +1720,12 @@ export class WebStore {
       }))
     }
     if (event.type === 'load' || event.type === 'ready') void this.readPageMetadata(id, view)
+    if (event.type === 'load') this.quiet.delete(id)
+    else if (event.type === 'ready' && this.isQuiet(id)) this.quiet.set(id, Math.min(this.quiet.get(id)!, Date.now() + QUIET_REDIRECT_MS))
     if (event.type === 'load') for (const settle of [...this.loadWaiters.get(id) ?? []]) settle('load')
     if (event.type === 'media') { if (event.playing) this.guestLifetimes.get(id)?.play(); else this.guestLifetimes.get(id)?.pause() }
-    if (event.type === 'command') { if (event.command === 'browser-backward') this.goBack(id); if (event.command === 'browser-forward') this.goForward(id) }
+    // The mouse's Back and Forward do what Valley's buttons do: the website's own pages first, then the tab's steps.
+    if (event.type === 'command') { if (event.command === 'browser-backward') this.api.workspace.goBack(); if (event.command === 'browser-forward') this.api.workspace.goForward() }
     // A bare console message (media markers included) changes nothing a subscriber reads, so chatty pages do not redraw every surface.
     if (event.type === 'console' && !event.url && !event.connection && !event.title && event.canGoBack === undefined && event.canGoForward === undefined && event.audible === undefined) return
     this.setSnap({})

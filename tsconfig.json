@@ -1,5 +1,5 @@
 {
-  "extends": "@valley/plugin-tools/tsconfig",
+  "extends": "@valley/plugin-tools/tsconfig/format6",
   "include": [
     "src/**/*",
     "tests/**/*",

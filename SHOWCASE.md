@@ -9,7 +9,7 @@ Browse the web in Valley tabs, keep favorites, a reading list and a timeline for
 
 ## Websites in Valley tabs
 
-Open any address in a Valley tab with **Reload**, an address field that also searches, and a round profile switch. **Favorites** and the **Reading list** keep each site's icon and sort into nested folders; drag pages and folders to reorder them, or add the current page from the tab's ⋯ menu.
+Open any address in a Valley tab with **Reload**, an address field that also searches, and a profile switch. **Favorites** and the **Reading list** keep each site's icon and sort into nested folders; drag pages and folders to reorder them, or add the current page from the tab's ⋯ menu.
 
 ![The Timeline in the left sidebar, visits grouped into This evening, Yesterday, Last week and Last month, beside a journal article](gallery/dark/timeline.png)
 
@@ -31,11 +31,11 @@ Write a `surfing` code block whose body is a web address, and the note shows the
 
 ![Surfing settings with the Studio profile open: profile name, Private and Agent switches, ad blocker and filter lists](gallery/dark/profiles.png)
 
-Each profile has its own cookies, logins, Timeline, Favorites and Reading list, and the toolbar's profile switch moves a tab to another profile or opens a private tab. In Settings → Surfing → **Profiles**, **Private** makes a profile forget its cookies and site data when its last tab closes, **Agent** decides whether the Valley assistant may open, read and use the profile's tabs with its logins, and **Enable ad blocker** applies the filter lists listed below it.
+Each profile has its own cookies, logins, Timeline, Favorites and Reading list, and the profile switch above the page moves a tab to another profile or opens a private tab. In Settings → Surfing → **Profiles**, **Private** makes a profile forget its cookies and site data when its last tab closes, **Agent** decides whether the Valley assistant may open, read and use the profile's tabs with its logins, and **Enable ad blocker** applies the filter lists listed below it.
 
 ## Your data and the network
 
-- **Saved in your realm.** Profiles, Favorites, the Reading list, their folders, the Timeline and ad-block settings are plugin data in `.valley/plugins/data/surfing/`. Profile icons are SVG files in `.valley/assets/icons/surfing-icon/`, which you can edit or add to.
+- **Saved in your realm.** Profiles, Favorites, the Reading list, their folders, the Timeline and ad-block settings are plugin data in `.valley/plugins/data/valley-app.surfing/`. Profile icons are SVG files in `.valley/assets/icons/surfing-icon/`, which you can edit or add to.
 - **Cookies and logins.** Cookies, logins, cache and site data stay in Valley's application data on this computer, separately for each profile, not in your realm. **Clear web viewer data** on a profile's settings page removes them; private tabs and private profiles keep them only in memory.
 - **Files it opens.** `.url` Internet shortcuts open as an editable address, `.mhtml` and `.mht` archives as read-only offline pages, and `.har` files as a read-only request inspector. Nothing in these files is uploaded or replayed.
 - **Network.** Pages load directly from the sites you open, and searches from the address field go to the engine chosen under **Search engine**: Google (the default), Bing, DuckDuckGo, Baidu or Yahoo. The plugin backend also fetches site icons without cookies, downloads each profile's filter lists (by default EasyList and EasyPrivacy from `easylist.to`, refreshed every 7 days) and fetches ad-block scriptlet resources from `raw.githubusercontent.com`.

@@ -1,9 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentType } from 'react'
 import type { PluginBackendApi, UiMenuItem } from '@valley/plugin-sdk'
-import { createMockValleyApi } from './mock'
+import { createMockValleyApi, viewOf } from './mock'
 import { register } from '../src/index'
 import { getStore } from '../src/store'
 import { initRuntime } from '../src/runtime'
@@ -114,14 +113,12 @@ describe('realm profile icons', () => {
   })
 
   it('lists a user-added icon in the Settings picker and saves its file name as the profile icon', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'surfing', drivers: ['browser', 'notes'] } })
+    const mock = createMockValleyApi()
     withIcons(mock, () => ({ icons: { ...DEFAULT_PROFILE_ICONS, fern }, failed: [] }))
     const dispose = register(mock.api)
     try {
-      const view = (mock.api.registerView as unknown as { mock: { calls: [string, ComponentType<{ section?: string }>][] } })
-        .mock.calls.find(([id]) => id === 'surfing.settings')![1]
       await act(flush)
-      render(React.createElement(view, { section: 'profiles' }))
+      render(React.createElement(viewOf('settings'), { section: 'profiles' }))
       await waitFor(() => expect(document.querySelectorAll('.settings-list-row')).toHaveLength(2))
       fireEvent.click(document.querySelectorAll<HTMLElement>('.settings-list-row')[0])
       fireEvent.click(screen.getByRole('button', { name: 'Choose an icon' }))

@@ -222,9 +222,6 @@ export type PagesSnapshot = z.infer<typeof dataOutputSchemas.pages>
 export type SavedSnapshot = z.infer<typeof dataOutputSchemas.saved>
 export function registerDataOwner(api: PluginBackendApi): () => void {
   const ui = createDataOwner(api, undefined, true)
-  const disposers = Object.keys(dataSchemas).flatMap(method => [
-    api.rpc.handle(`data.${method}`, input => ui[method as keyof typeof ui](input)),
-    api.rpc.handleOperation(`command.${method}`, (input, context) => createDataOwner(context.api, () => context.cancellation.throwIfAborted())[method as keyof typeof ui](input))
-  ])
+  const disposers = Object.keys(dataSchemas).map(method => api.rpc.handle(`data.${method}`, input => ui[method as keyof typeof ui](input)))
   return () => disposers.forEach(dispose => dispose())
 }

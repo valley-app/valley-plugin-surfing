@@ -16,7 +16,7 @@ function fixture() {
   }, services: { emit: vi.fn() }, rpc: { emit: vi.fn(), handle: (method: string, handler: (input: unknown) => unknown) => { rpc.set(method, handler); return () => rpc.delete(method) }, handleOperation: (method: string, handler: (input: unknown, context: PluginBackendOperationContext) => unknown) => { rpc.set(method, (input, context) => handler(input, context!)); return () => rpc.delete(method) } } } as unknown as PluginBackendApi
   return { api, rpc }
 }
-it('publishes an explicit Draft-07 catalogue without executing registered owner handlers', async () => {
+it('publishes an explicit Draft-07 catalogue', async () => {
   const { api, rpc } = fixture()
   const validated = await validateWorkflowContribution(api, contract)
   expect(contract.nodes.length).toBeGreaterThan(0)
@@ -25,8 +25,6 @@ it('publishes an explicit Draft-07 catalogue without executing registered owner 
   expect(contract.nodes.some(node => /credential|password|policy\.patch|plan\.approve/i.test(node.id))).toBe(false)
   let configured = true
   const adapter = createWorkflowAdapter(api, { readiness: () => configured ? { state: 'Available' } : { state: 'Unconfigured', reason: 'Owner configuration is missing' } })
-  const handler = vi.fn(() => ({ value: 'owner result' }))
-  const off = adapter.operation('fixture.owner', handler)
   await adapter.ready
   const first = await rpc.get('workflow.catalog')!({}, { id: 'catalogue-read', api, cancellation: new AbortController().signal } as PluginBackendOperationContext) as WorkflowContributionContract
   expect(first.nodes.every(node => node.readiness?.state === 'Available')).toBe(true)
@@ -34,14 +32,13 @@ it('publishes an explicit Draft-07 catalogue without executing registered owner 
   configured = false
   const next = await rpc.get('workflow.catalog')!({}, { id: 'catalogue-read', api, cancellation: new AbortController().signal } as PluginBackendOperationContext) as WorkflowContributionContract
   expect(next.nodes.every(node => node.readiness?.state === 'Unconfigured')).toBe(true)
-  expect(handler).not.toHaveBeenCalled()
-  off(); adapter.dispose(); await validated.dispose()
+  adapter.dispose(); await validated.dispose()
 })
 it('passes the authenticated owner and cancellation unchanged and preserves input lineage', async () => {
   const { api } = fixture(), controller = new AbortController()
   const context = { id: 'authenticated-operation', api, cancellation: controller.signal } as PluginBackendOperationContext
   const handler = vi.fn(async () => ({ ok: true, data: { accepted: true } }))
-  const binding = { method: 'owner.method', constants: { mode: 'selected' }, inputProperty: 'values', result: 'driver', wrap: false, effect: 'read' }
+  const binding = {constants: { mode: 'selected' }, inputProperty: 'values', result: 'driver', wrap: false, effect: 'read' }
   const request = { nodeTypeId: 'selected', parameters: { count: 3 }, items: [{ json: { original: true } }] }
   expect(await executeWorkflowOperation(binding, handler, request, context)).toEqual({ items: [{ json: { accepted: true }, pairedItem: { itemIndex: 0 } }] })
   expect(handler).toHaveBeenCalledWith({ mode: 'selected', values: { count: 3 } }, context)
@@ -52,6 +49,6 @@ it('passes the authenticated owner and cancellation unchanged and preserves inpu
 it('retains uncertain accepted effects and never marks fatal failures retryable', async () => {
   const { api } = fixture(), context = { id: 'authenticated-operation', api, cancellation: new AbortController().signal } as PluginBackendOperationContext
   const request = { nodeTypeId: 'selected', parameters: {}, items: [] }
-  await expect(executeWorkflowOperation({ method: 'owner.method', result: 'driver', wrap: false, effect: 'execute' }, async () => ({ ok: false, error: 'Receipt was not saved', outcome: 'remote-complete' }), request, context)).rejects.toMatchObject({ outcomeUnknown: true, fatal: true, transient: false, retryable: false })
-  expect(await executeWorkflowOperation({ method: 'owner.method', wrap: true, effect: 'read' }, async () => false, request, context)).toEqual({ items: [{ json: { value: false } }] })
+  await expect(executeWorkflowOperation({result: 'driver', wrap: false, effect: 'execute' }, async () => ({ ok: false, error: 'Receipt was not saved', outcome: 'remote-complete' }), request, context)).rejects.toMatchObject({ outcomeUnknown: true, fatal: true, transient: false, retryable: false })
+  expect(await executeWorkflowOperation({wrap: true, effect: 'read' }, async () => false, request, context)).toEqual({ items: [{ json: { value: false } }] })
 })

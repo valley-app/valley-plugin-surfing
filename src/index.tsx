@@ -1,28 +1,64 @@
-/** Surfing: website tabs with isolated profiles, web file views, and assistant browsing and URL fetch tools. */
+/**
+ * Surfing: website tabs with isolated profiles, web file views, and assistant browsing and URL fetch tools.
+ *
+ * config.json names the exports of this module: the views (`PanelView` in the left sidebar, `PageView` in the main
+ * workspace, `FileView` for `.url`, `.mhtml` and `.har` files, Settings and the two Properties segments) and the
+ * handlers of the view commands.
+ */
 import {
   BROWSER_AUTOMATION_V1,
-  AGENT_TOOL_PROVIDER_V1,
   WEB_NAVIGATOR_V1,
+  type PluginFileViewProps,
+  type PluginPageViewProps,
+  type PluginPanelViewProps,
   type ValleyPluginApi,
   type ValleyPluginModule
 } from '@valley/plugin-sdk'
 import { initRuntime } from './runtime'
 import { injectStyles } from './styles'
 import { createStore, disposeStore } from './store'
-import { createBrowserAutomationService, registerWebCommands } from './commands'
+import { createBrowserAutomationService } from './commands'
 import { Page } from './Page'
 import { UrlFileView } from './UrlFileView'
 import { MhtmlFileView, HarFileView } from './ArchiveFileViews'
 import { Panel } from './Panel'
-import { Settings } from './Settings'
 import { initLocalization, uiText } from './localization'
 import { createWebFetcher } from './webFetch'
-import { surfingAgentTools, registerBrowserAgentCommands } from './agentTools'
-import { registerSurfingDetails } from './workspaceDetails'
-import { registerSurfingSurfaces } from './surfaces'
-import { registerSurfingFileCommands } from './fileCommands'
+import { openSession } from './session'
+import { registerSurfingSurfaces, usePublishedFile, usePublishedPage, usePublishedPanel } from './surfaces'
+import { clearSurfingFileCommands } from './fileCommands'
 import { initializeSurfingIcons } from './profileIcons'
 import { registerWebFence } from './webFence'
+
+export {
+  openCommand, openRevision, openText, listCommand, listText, switchCommand, switchText, closeCommand, closeText, tabRevision,
+  clipCommand, clipRevision, clipText, clipPreview, fetchCommand, fetchText, fetchRenderedCommand, fetchRenderedRevision
+} from './commands'
+export {
+  listProfilesCommand, readProfileSettingsCommand, profileSettingsRevision, patchProfileSettingsCommand, createProfileCommand, createProfileRevision,
+  deleteProfileCommand, clearHistoryCommand, clearHistoryRevision, clearBrowserDataCommand, readHistoryCommand,
+  savePageCommand, savedPageRevision, removePageCommand, listSavedPagesCommand
+} from './profileCommands'
+export { browserCommand, browserTabRevision, browserOpenTabRevision } from './agentTools'
+export { fileViewInspectCommand, fileViewRevision, fileViewControlCommand } from './fileCommands'
+export { ProfilePropertiesView, WebsitePropertiesView } from './surfaces'
+export { Settings as SettingsView } from './Settings'
+
+export function PanelView({ surfaceId }: PluginPanelViewProps) {
+  usePublishedPanel(surfaceId)
+  return <Panel />
+}
+
+export function PageView({ surfaceId, instanceId }: PluginPageViewProps) {
+  usePublishedPage(surfaceId, instanceId)
+  return <Page instanceId={instanceId} />
+}
+
+export function FileView(props: PluginFileViewProps) {
+  usePublishedFile(props.surfaceId, props.relPath, props.embedded === true)
+  const View = /\.url$/i.test(props.relPath) ? UrlFileView : /\.har$/i.test(props.relPath) ? HarFileView : MhtmlFileView
+  return <View {...props} />
+}
 
 export function register(api: ValleyPluginApi): () => Promise<void> {
   initLocalization(api)
@@ -33,11 +69,9 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
   let active = true
   store.startOverlay()
   const ready = store.loadConfig()
-  const offDetails = registerSurfingDetails(api, store)
   const offSurfaces = registerSurfingSurfaces(api, store, ready)
-  const fetcher = createWebFetcher(api, store)
-  const offCommands = registerWebCommands(api, store, fetcher)
-  const offFileCommands = registerSurfingFileCommands(api)
+  const assistant = createBrowserAutomationService(api, store)
+  const closeSession = openSession({ api, store, ready, assistant, fetcher: createWebFetcher(api, store), browser: createBrowserAutomationService(api, store, false) })
   const offLinkHandler = api.links.register({
     id: 'browse', label: api.ui.t('manifest.name'), version: '1.0.0', categories: ['website'],
     open: ({ value }, options) => {
@@ -56,10 +90,7 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
       })
     }
   })
-  const browserAutomation = createBrowserAutomationService(api, store)
-  const offBrowserAutomation = api.interop.services.provide(BROWSER_AUTOMATION_V1, browserAutomation)
-  const offAgentCommands = registerBrowserAgentCommands(api, browserAutomation)
-  const offAgentTools = api.interop.services.provide(AGENT_TOOL_PROVIDER_V1, surfingAgentTools(browserAutomation, api, fetcher))
+  const offBrowserAutomation = api.interop.services.provide(BROWSER_AUTOMATION_V1, assistant)
   let disposal: Promise<void> | undefined
   let offNewTab: (() => void) | null = null
   const syncNewTabHandler = (): void => {
@@ -81,13 +112,6 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
   }
   const offNewTabSetting = store.subscribe(syncNewTabHandler)
   void ready.then(syncNewTabHandler)
-
-  api.registerView('surfing.page', Page)
-  api.registerView('surfing.url', UrlFileView)
-  api.registerView('surfing.mhtml', MhtmlFileView)
-  api.registerView('surfing.har', HarFileView)
-  api.registerView('surfing.panel', Panel)
-  api.registerView('surfing.settings', Settings)
   const offWebFence = registerWebFence(api)
 
   return () => {
@@ -96,15 +120,12 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
     offNewTabSetting()
     offWebFence()
     offNewTab?.()
-      offNavigator()
-      offLinkHandler()
+    offNavigator()
+    offLinkHandler()
     offBrowserAutomation()
-    offAgentTools()
-    offAgentCommands()
-    offDetails()
     offSurfaces()
-    const commandsDrained = offCommands()
-    offFileCommands()
+    clearSurfingFileCommands(api)
+    const commandsDrained = closeSession()
     const drained = disposeStore(api, store)
     disposeIcons()
     disposeStyles()

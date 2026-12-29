@@ -1,27 +1,92 @@
 import { createMockValleyApi as createApi } from '@valley/plugin-testkit'
 import Ajv from 'ajv'
+import { createElement, type ComponentType } from 'react'
 import { createDataOwner } from '../src/backend/data'
-import { vi } from 'vitest'
-import type { ValleyPluginApi } from '@valley/plugin-sdk'
+import { expect, vi } from 'vitest'
+import type { PluginViewCommandContext, ValleyPluginApi } from '@valley/plugin-sdk'
+import type { InteropValueSchema } from '@valley/plugin-sdk/pluginSchema'
+import type { ValleyPluginManifest } from '@valley/plugin-sdk/types'
+import * as plugin from '../src/index'
+import manifest from '../manifest.json'
+import config from '../config.json'
+
+type Handler = (input: unknown, context?: unknown) => unknown
+export interface DeclaredCommand {
+  id: string
+  label: string
+  labelKey: string
+  sideEffect: 'read' | 'write' | 'execute'
+  agentVisibility?: string
+  input?: { schema: object; cli?: { positional?: string[]; joined?: string; flags?: Record<string, string> } }
+  outputSchema: object
+  run: { kind: 'view' | 'backend'; handler: string; request?: { constants?: Record<string, unknown> } }
+  revisionMethod?: string
+  previewMethod?: string
+  recovery?: string
+  idempotent?: boolean
+}
+
+const definitions = config.definitions as unknown as Record<string, unknown>
+/** A declaration with each `$ref` to `definitions` written out, as Valley hands it on. */
+function written(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(written)
+  if (!schema || typeof schema !== 'object') return schema
+  const { $ref } = schema as { $ref?: string }
+  if ($ref) return written(definitions[$ref.replace('#/definitions/', '')])
+  return Object.fromEntries(Object.entries(schema).map(([key, value]) => [key, written(value)]))
+}
+export const declared = { ...manifest, ...config, ui: written(config.ui) } as unknown as ValleyPluginManifest
+export const NS = manifest.id
+export const COMMANDS = (declared as unknown as { ui: { commands: DeclaredCommand[] } }).ui.commands
+export const command = (id: string): DeclaredCommand => COMMANDS.find((entry) => entry.id === id)!
+
+const ajv = new Ajv({ strict: false, strictSchema: true, allErrors: true, validateFormats: false, allowUnionTypes: true, ownProperties: true })
+const validators = new Map<string, ReturnType<Ajv['compile']>>()
+const compiled = (key: string, schema: object) => {
+  const validate = validators.get(key) ?? ajv.compile(schema)
+  validators.set(key, validate)
+  return validate
+}
+export const inputOf = (id: string) => compiled(`in:${id}`, command(id).input?.schema ?? { type: 'object' })
+export const outputOf = (id: string) => compiled(`out:${id}`, command(id).outputSchema)
+
+/** Holds a command's answer to the schema `config.json` promises. */
+export function assertCommandOutput<T>(id: string, value: T): T {
+  const validate = outputOf(id)
+  expect(validate(value), `${id}: ${JSON.stringify(validate.errors)}`).toBe(true)
+  return value
+}
+
+const exported = plugin as unknown as Record<string, Handler>
+const localId = (id: string): string => id.slice(id.lastIndexOf(':') + 1)
+/** Surfing's UI module, in which each command's answer is held to its schema. */
+const checked = Object.fromEntries(COMMANDS.filter(({ run }) => run.kind === 'view').map(({ run }) => [run.handler, async (input: unknown, context: PluginViewCommandContext) => {
+  const result = await exported[run.handler](input, context), id = localId(context.commandId)
+  assertCommandOutput(id, command(id).sideEffect === 'write' ? (result as { value: unknown }).value : result)
+  return result
+}]))
+const published = config.ui.published.map(({ id, schema }) => ({ id, scope: 'surface' as const, schema: written(schema) as InteropValueSchema }))
+
+/** Calls a view command's export as Valley does, with a context a test can change; it throws what the handler throws. */
+export const runCommand = async (id: string, input: unknown = {}, context: Partial<PluginViewCommandContext> = {}): Promise<unknown> =>
+  exported[command(id).run.handler](input, { caller: 'agent', dryRun: false, commandId: id, ...context })
+export const revisionOf = async (id: string, input: unknown = {}): Promise<unknown> => exported[command(id).revisionMethod!](input)
+export const previewOf = async (id: string, input: unknown = {}): Promise<unknown> => exported[command(id).previewMethod!](input)
+
+const VIEWS = {
+  panel: plugin.PanelView, page: plugin.PageView, settings: plugin.SettingsView, file: plugin.FileView,
+  websiteProperties: plugin.WebsitePropertiesView, profileProperties: plugin.ProfilePropertiesView
+}
+/** One of the declared views, with the surface id Valley gives it. */
+export const viewOf = (id: keyof typeof VIEWS): ComponentType<Record<string, unknown>> => (props) => createElement(VIEWS[id] as unknown as ComponentType<Record<string, unknown>>, { surfaceId: id, ...props })
 
 type ExternalPlayer = Awaited<ReturnType<ValleyPluginApi['playback']['createExternalPlayer']>>
 type MediaSnapshot = NonNullable<Awaited<ReturnType<ExternalPlayer['getSnapshot']>>>
 type MediaExecutor = Parameters<ValleyPluginApi['playback']['createExternalPlayer']>[1]
 
+/** The mock host with Surfing installed: its manifest, its declared commands and its published values. */
 export function createMockValleyApi(options: Parameters<typeof createApi>[0] = {}) {
-  const mock = createApi({ ...options, manifest: { id: 'surfing', ...options.manifest } })
-  const register = mock.api.commands.register.bind(mock.api.commands)
-  const compiler = new Ajv({ strict: true })
-  mock.api.commands.register = command => {
-    const outputSchema = (command as typeof command & { outputSchema?: Record<string, unknown> }).outputSchema
-    const validate = outputSchema ? compiler.compile(outputSchema) : null
-    return register({ ...command, run: async (input, context) => {
-      const result = await command.run(input, context)
-      const value = command.sideEffect === 'write' && result && typeof result === 'object' && 'value' in result ? result.value : result ?? null
-      if (validate && !validate(value)) throw new Error(`Invalid ${command.id} result: ${JSON.stringify(validate.errors)}`)
-      return result
-    } })
-  }
+  const mock = createApi({ published, declaredCommandModules: { ui: { ...plugin, ...checked } }, ...options, manifest: { ...declared, ...options.manifest } })
   mock.api.ui.ContentLoader = ({ label }) => mock.api.React.createElement('span', { role: 'status', 'aria-label': label }, label)
   const cacheEntries = new Map<string, { json: string; expiresAt: number }>()
   Object.assign(mock.api.cache, {
@@ -92,5 +157,10 @@ export function createMockValleyApi(options: Parameters<typeof createApi>[0] = {
     mediaPlayers.push(player)
     return player
   })
-  return { ...mock, mediaPlayers }
+  /** Another program's write to a realm file, on the revision it has now. */
+  const editFile = async (path: string, content: string): Promise<void> => {
+    const file = await mock.api.realm.readFileBaseline(path)
+    await mock.api.realm.writeFileGuarded(path, content, file?.baseline ?? null)
+  }
+  return { ...mock, mediaPlayers, editFile }
 }

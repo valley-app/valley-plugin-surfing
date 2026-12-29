@@ -1,12 +1,13 @@
-import { publishSurfingFileDetails } from './workspaceDetails'
+import { footerItems } from './workspaceDetails'
 import type { WebTabState } from './store'
-import type { PluginBrowserGuestEvent, PluginFileView } from '@valley/plugin-sdk'
+import type { PluginBrowserGuestEvent, PluginFileViewProps } from '@valley/plugin-sdk'
 import type { TextFileWithBaseline } from '@valley/plugin-sdk/types'
 import { React, api } from './runtime'
 import { useSurfingFileCommands } from './fileCommands'
 import { useWeb } from './hooks'
 import { partitionFor } from './profiles'
 import { uiText } from './localization'
+import { publisher } from './published'
 import { createWebMedia } from './media'
 import { EmbeddedShortcut } from './webFence'
 
@@ -90,13 +91,13 @@ export function writeShortcutUrl(content: string, value: string): string {
   return `${content}${content && !/[\r\n]$/.test(content) ? newline : ''}[InternetShortcut]${newline}URL=${url}${newline}`
 }
 
-const ShortcutEditor: PluginFileView = ({ relPath, tab, mountedView }) => {
-  const { snap } = useWeb()
-  const [detailsApi] = React.useState(() => api)
+const ShortcutEditor = ({ surfaceId, relPath, mountedView }: PluginFileViewProps) => {
+  const { store, snap } = useWeb()
+  const [publish] = React.useState(() => publisher(api, surfaceId))
   const [profileId] = React.useState(snap.activeProfileId)
   const [partition] = React.useState(() => partitionFor(snap.profiles.find((profile) => profile.id === profileId) ?? { id: profileId }))
   const [details, setDetails] = React.useState<WebTabState>({ url: '', title: '', profileId })
-  React.useEffect(() => publishSurfingFileDetails(detailsApi, { instanceId: tab?.id, filePath: relPath }, details), [detailsApi, tab?.id, relPath, details])
+  React.useEffect(() => { if (store) publish('footer', { items: footerItems(store, details) }) }, [store, publish, snap.profiles, details])
   const [file, setFile] = React.useState<TextFileWithBaseline | null>(null)
   const [draft, setDraft] = React.useState('')
   const draftValue = React.useRef(draft)
@@ -263,4 +264,4 @@ const ShortcutEditor: PluginFileView = ({ relPath, tab, mountedView }) => {
   </div>
 }
 
-export const UrlFileView: PluginFileView = props => props.embedded ? <EmbeddedShortcut key={props.relPath} relPath={props.relPath} /> : <ShortcutEditor key={props.relPath} {...props} />
+export const UrlFileView = (props: PluginFileViewProps) => props.embedded ? <EmbeddedShortcut key={props.relPath} relPath={props.relPath} /> : <ShortcutEditor key={props.relPath} {...props} />

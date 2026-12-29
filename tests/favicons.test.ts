@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './mock'
 import { faviconFor, faviconUrl, subscribeFavicons } from '../src/favicons'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
@@ -21,7 +21,7 @@ describe('website favicons', () => {
     const drawImage = vi.fn()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(PNG)
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     vi.mocked(api.backend.call).mockImplementation((async (method: string) => method === 'favicon.fetch' ? { contentType: 'image/x-icon', bodyBase64: 'AAABAA==' } : null) as never)
     const changed = new Promise<void>((resolve) => { const off = subscribeFavicons(() => { off(); resolve() }) })
     expect(faviconFor(api, 'https://meadow.example/a', { icon: 'https://meadow.example/icon.ico' })).toBeUndefined()
@@ -34,7 +34,7 @@ describe('website favicons', () => {
   })
 
   it('tries /favicon.ico when the declared icon fails and keeps the manifest icon when both fail', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     vi.mocked(api.backend.call).mockResolvedValue(null as never)
     const changed = new Promise<void>((resolve) => { const off = subscribeFavicons(() => { off(); resolve() }) })
     expect(faviconFor(api, 'https://glade.example/', { icon: 'https://glade.example/missing.png' })).toBeUndefined()
@@ -44,7 +44,7 @@ describe('website favicons', () => {
   })
 
   it('fetches each icon once even when more sites are shown than the cache holds', async () => {
-    const { api } = createMockValleyApi({ manifest: { id: 'surfing' } })
+    const { api } = createMockValleyApi()
     vi.mocked(api.backend.call).mockResolvedValue(null as never)
     const pages = Array.from({ length: 250 }, (_, i) => `https://site${i}.thicket.example/`)
     let settled = 0

@@ -1,87 +1,37 @@
 import { readdirSync, readFileSync as readStyleFile } from 'node:fs'
 import { join as joinStylePath } from 'node:path'
 import { DEFAULT_PALETTE } from '@valley/plugin-sdk/palette'
-import type { ValleyPluginManifest } from '@valley/plugin-sdk/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_BOOKMARK_V1, type BookmarkCaptureResult } from '@valley/plugin-sdk'
-import { readSurfingFileBookmark, updateSurfingFileBookmark } from '../src/workspaceDetails'
+import { PLUGIN_SURFACE_V1 } from '@valley/plugin-sdk'
 import { createMockValleyApi } from './mock'
 import * as plugin from '../src/index'
-import manifest from '../manifest.json'
 import config from '../config.json'
+import { getStore } from '../src/store'
 import { injectStyles } from '../src/styles'
-
-const id = manifest.id
-const withoutProperties = false
-const requiresWritePreview = false
-const declared = { ...manifest, ...config } as unknown as ValleyPluginManifest
 
 afterEach(() => { document.head.querySelectorAll('style[id]').forEach((style) => style.remove()); delete document.documentElement.dataset.theme })
 
 describe('package host contracts', () => {
-  it('registers attributed command schemas and declared contextual surfaces', async () => {
-    const mock = createMockValleyApi({ manifest: declared, indexEntries: [{ relPath: 'Unrelated.md', title: 'Unrelated', kind: 'note', mtimeMs: 1 }] })
+  it('provides a surface for each declared slot, exports each declared view and reads no index', async () => {
+    const mock = createMockValleyApi({ indexEntries: [{ relPath: 'Unrelated.md', title: 'Unrelated', kind: 'note', mtimeMs: 1 }] })
     const observe = vi.spyOn(mock.api.index, 'observe')
-    expect(mock.api.getState().indexEntries).toEqual([])
     const dispose = plugin.register(mock.api)
     try {
-      await Promise.resolve()
-      const commands = mock.api.commands.list()
-      expect(commands.length, `${id} did not register its commands`).toBeGreaterThan(0)
-      expect(commands.filter((command) => command.acceptsInput && !command.inputSchema).map((command) => command.id)).toEqual([])
-      expect(commands.every((command) => command.pluginId === id && command.id.startsWith(`${id}:`))).toBe(true)
-      if (requiresWritePreview) {
-        expect(mock.commands.filter((command) => command.sideEffect === 'write' && (!command.preview || !command.revision)).map((command) => command.id)).toEqual([])
-      }
-      const properties = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)
-      const declaredExtensions = (declared.provides ?? []).filter((contract) => contract.kind === 'extension').map((contract) => contract.id)
-      if (withoutProperties) {
-        expect(declaredExtensions).not.toContain(METADATA_PANEL_SEGMENT_V1.id)
-        expect(properties).toEqual([])
-      } else {
-        expect(declaredExtensions).toContain(METADATA_PANEL_SEGMENT_V1.id)
-        expect(properties.length, `${id} did not register contextual Properties`).toBeGreaterThan(0)
-      }
-      expect(declaredExtensions).toContain(PLUGIN_SURFACE_V1.id)
-      for (const { extension } of properties) {
-        expect(extension.pluginSurfaces === undefined || extension.pluginSurfaces.every((surface) => surface === 'main_workspace')).toBe(true)
-        expect(extension.inspect, `${id}:${extension.id} is missing machine-readable Properties`).toBeTypeOf('function')
-        if (extension.editCommand) {
-          expect(extension.editCommand).not.toContain(':')
-          expect(commands.find((command) => command.id === `${id}:${extension.editCommand}`), extension.editCommand).toMatchObject({ pluginId: id, sideEffect: 'write' })
-        }
-      }
+      await getStore()!.loadConfig()
       const providers = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)
+      expect(providers.map(({ extension }) => extension.surface).sort()).toEqual(Object.keys(config.uiSlots).sort())
       const snapshots = providers.map(({ extension }) => extension.getSnapshot())
       mock.emitState({ indexEntries: [{ relPath: 'Changed.md', title: 'Changed', kind: 'note', mtimeMs: 2 }] })
-      expect(mock.api.getState().indexEntries).toEqual([])
       expect(providers.map(({ extension }) => extension.getSnapshot())).toEqual(snapshots)
       expect(observe).not.toHaveBeenCalled()
-      const surfaces = providers.map(({ extension }) => extension.surface)
-      const bookmarks = mock.api.interop.services.providers(WORKSPACE_BOOKMARK_V1)
-      for (const surface of surfaces) {
-        const provider = bookmarks.find(provider => (provider.metadata as { surface: string }).surface === surface)!
-        expect(await provider.invoke('capture', [{ surface }])).toMatchObject({ ok: true, value: { status: 'ready' } })
+      const views = config.ui.views as Record<string, { export: string }>
+      for (const { export: name } of Object.values(views)) expect((plugin as unknown as Record<string, unknown>)[name], name).toBeTypeOf('function')
+      const published = new Set(config.ui.published.map(({ id }) => id))
+      for (const { capture, route } of config.ui.bookmarks) {
+        expect(published.has(capture), capture).toBe(true)
+        expect(Object.keys(config.ui.routes)).toContain(route)
       }
-      const main = bookmarks.find(provider => (provider.metadata as { surface: string }).surface === 'main_workspace')!
-      vi.spyOn(mock.api.realm, 'fileInfo').mockResolvedValue({} as never)
-      for (const extension of Object.keys(config.fileViews)) {
-        const path = `Archive/Canopy${extension}`
-        const selected = JSON.stringify(['2026-09-30T12:00:00Z', 'GET', 'https://example.test/canopy'])
-        updateSurfingFileBookmark(mock.api, path, { search: 'canopy', page: 2, selected })
-        const capture = await main.invoke('capture', [{ surface: 'main_workspace', instanceId: path }])
-        expect(capture).toMatchObject({ ok: true, value: { status: 'ready', bookmark: { itemId: selected, state: { path, search: 'canopy', page: 2, selected } } } })
-        const result = capture.ok ? capture.value as BookmarkCaptureResult : null
-        if (result?.status !== 'ready') throw new Error('Missing file capture')
-        updateSurfingFileBookmark(mock.api, path, { search: '', page: 0, selected: null })
-        expect(await main.invoke('restore', [result.bookmark])).toEqual({ ok: true, value: { status: 'restored' } })
-        expect(readSurfingFileBookmark(mock.api, path)).toMatchObject({ search: 'canopy', page: 2, selected })
-      }
-      for (const surface of Object.keys(declared.uiSlots ?? {})) expect(surfaces, `${id}:${surface}`).toContain(surface)
-      if (Object.keys(declared.fileViews ?? {}).length) expect(surfaces).toContain('main_workspace')
-      if (properties.some(({ extension }) => extension.pluginSurfaces?.includes('main_workspace'))) expect(surfaces).toContain('main_workspace')
-      expect(new Set(commands.map((command) => command.id)).size).toBe(commands.length)
-    } finally { dispose() }
+    } finally { await dispose() }
   })
   it('owns and disposes its stylesheet in every theme', () => {
     for (const theme of ['dark', 'light']) {
