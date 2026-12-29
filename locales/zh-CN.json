@@ -130,6 +130,7 @@
   "surfing.error.realmChanged": "自执行此操作以来保管库已更改，因此无法在此撤销或重做。",
   "surfing.error.liveTab": "没有活动网页标签页“{{value}}”。",
   "surfing.error.url": "请使用 http 或 https 网站 URL。",
+  "surfing.error.loading": "配置文件仍在加载。请重试。",
   "surfing.error.closedTab": "此浏览器标签页已关闭。请重新打开页面。",
   "surfing.error.incognito": "无法删除隐私浏览配置。",
   "surfing.error.lastProfile": "必须保留至少一个普通浏览器配置。",

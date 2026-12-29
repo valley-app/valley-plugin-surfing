@@ -63,6 +63,17 @@ describe('a website tab in Valley’s Back and Forward', () => {
     expect(store.getTab(id)?.url).toBe('https://forest.example/')
   })
 
+  it('does not call a place gone while the profiles are still loading, so Back can be tried again', async () => {
+    const mock = createMockValleyApi()
+    const call = mock.api.backend.call
+    mock.api.backend.call = ((method: string, input: unknown) => method === 'data.profiles.list' ? new Promise(() => {}) : call(method, input)) as typeof call
+    void register(mock.api)
+    const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).find(({ extension }) => extension.surface === 'main_workspace')!.extension as PluginSurfaceProvider
+    const refusal = await surface.showPlace!({ profileId: 'default', url: 'https://forest.example/' }, 'tab').then(() => null, (error: Error & { code?: unknown }) => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(refusal!.code).not.toBe(PLACE_GONE)
+  })
+
   it('leaves the mouse’s Back and Forward to Valley', async () => {
     const { api, store, report } = await setup()
     const id = store.openTab('https://forest.example/', 'default')

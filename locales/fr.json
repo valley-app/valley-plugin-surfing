@@ -130,6 +130,7 @@
   "surfing.error.realmChanged": "Le realm a changé depuis cette action ; elle ne peut pas être annulée ni rétablie ici.",
   "surfing.error.liveTab": "Aucun onglet actif « {{value}} ».",
   "surfing.error.url": "Utilisez une URL de site en http ou https.",
+  "surfing.error.loading": "Les profils sont encore en cours de chargement. Réessayez.",
   "surfing.error.closedTab": "Cet onglet est fermé. Ouvrez à nouveau la page.",
   "surfing.error.incognito": "Le profil de navigation privée ne peut pas être supprimé.",
   "surfing.error.lastProfile": "Il doit rester au moins un profil de navigateur normal.",

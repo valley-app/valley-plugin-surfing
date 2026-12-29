@@ -185,8 +185,8 @@ export function registerSurfingSurfaces(owner: ValleyPluginApi, store: WebStore,
     },
     showPlace: async (state, instanceId) => {
       let timer: ReturnType<typeof setTimeout> | undefined
-      const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(placeGone()), PLACE_WAIT_MS) })
-      try { await Promise.race([ready, late]) } catch { throw placeGone() } finally { clearTimeout(timer) }
+      const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(uiText('surfing.error.loading'))), PLACE_WAIT_MS) })
+      try { await Promise.race([ready, late]) } finally { clearTimeout(timer) }
       const id = instanceId ?? SINGLE_TAB, url = state.url ?? ''
       const profile = store.getSnapshot().profiles.find((entry) => entry.id === state.profileId)
       if (!profile || profile.private || typeof url !== 'string' || url && !isWebAddress(url)) throw placeGone()

@@ -130,6 +130,7 @@
   "surfing.error.realmChanged": "Das Realm hat sich seit dieser Aktion geändert, daher kann sie hier nicht rückgängig gemacht oder wiederholt werden.",
   "surfing.error.liveTab": "Kein aktiver Browser-Tab „{{value}}“.",
   "surfing.error.url": "Verwende eine Website-URL mit http oder https.",
+  "surfing.error.loading": "Die Profile werden noch geladen. Versuche es erneut.",
   "surfing.error.closedTab": "Dieser Browser-Tab ist geschlossen. Öffne die Seite erneut.",
   "surfing.error.incognito": "Inkognito kann nicht gelöscht werden.",
   "surfing.error.lastProfile": "Mindestens ein normales Browserprofil muss erhalten bleiben.",

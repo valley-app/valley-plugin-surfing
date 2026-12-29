@@ -130,6 +130,7 @@
   "surfing.error.realmChanged": "The realm changed since this action ran, so it can’t be undone or redone here.",
   "surfing.error.liveTab": "No live web tab \"{{value}}\".",
   "surfing.error.url": "Use an http or https website URL.",
+  "surfing.error.loading": "The profiles are still loading. Try again.",
   "surfing.error.closedTab": "This browser tab is closed. Open the page again.",
   "surfing.error.incognito": "Incognito cannot be deleted.",
   "surfing.error.lastProfile": "At least one normal browser profile must remain.",
