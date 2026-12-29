@@ -76,6 +76,43 @@ describe('what an agent sees without a question', () => {
       await expect(revisionOf(id, { profileId: 'default', ...input }), id).resolves.toBeDefined()
     }
   })
+
+  it('changes no page of such a profile, also where Valley runs a change without asking first', async () => {
+    const { api, store, closed } = await setup()
+    const url = 'https://closed.example/secret', page = { url, title: 'Secret title', ts: 1 }, refusal = { code: 'ACTION_UNAVAILABLE', outcome: 'not-applied' }
+    const { run, revision } = startHostBackend(backend, COMMANDS, { ...api, services: { emit: () => {} }, rpc: { emit: () => {} } } as unknown as PluginBackendApi)
+    const kept = async (profileId: string) => ({
+      visits: await api.backend.call<{ revision: number; pages: unknown[] }>('data.history.list', { profileId }),
+      saved: await api.backend.call<{ revision: number; pages: unknown[] }>('data.saved.list', { profileId, kind: 'reading' })
+    })
+    for (const profileId of [closed, 'default']) {
+      await store.addToReadingList(profileId, page)
+      await api.backend.call('data.history.append', { profileId, page, id: `visit-${profileId}` })
+      await store.readHistory(profileId)
+    }
+    const before = await kept(closed)
+    expect([before.visits.pages.length, before.saved.pages.length]).toEqual([1, 1])
+    const answers: Record<string, unknown> = {}
+    const answer = async (name: string, call: Promise<unknown>) => { answers[name] = await call.then(() => 'done', ({ code, outcome }: typeof refusal) => ({ code, outcome })) }
+    const changes = [
+      ['history.retitle', (profileId: string) => ({ profileId, id: `visit-${profileId}`, title: 'New' })],
+      ['history.append', (profileId: string) => ({ profileId, id: `added-${profileId}`, page })],
+      ['history.delete', (profileId: string) => ({ profileId, ids: [`visit-${profileId}`] })],
+      ['history.clear', (profileId: string, { visits }: typeof before) => ({ profileId, expectedRevision: visits.revision })],
+      ['saved.set', (profileId: string, { saved }: typeof before) => ({ profileId, kind: 'reading', pages: [], expectedRevision: saved.revision })]
+    ] as const
+    for (const [id, input] of changes) await answer(`${id}, preview`, revision(id, input(closed, before)))
+    const saving = { kind: 'reading', url: 'https://closed.example/added' }, removing = { kind: 'reading', url }
+    for (const [id, input] of [['save-page', saving], ['remove-page', removing], ['clear-history', {}]] as const) {
+      for (const caller of OTHERS) await answer(`${id}, ${caller}`, runCommand(id, { profileId: closed, ...input }, { caller }))
+    }
+    for (const [id, input] of changes) await answer(id, run(id, input(closed, await kept(closed))))
+    expect(answers).toEqual(Object.fromEntries(Object.keys(answers).map((name) => [name, refusal])))
+    expect(await kept(closed)).toEqual(before)
+    // The same changes go through where Agent is on.
+    for (const [id, input] of changes) await run(id, input('default', await kept('default')))
+    expect(await kept('default')).toMatchObject({ visits: { pages: [] }, saved: { pages: [] } })
+  })
 })
 
 describe('a private profile that is the active one', () => {

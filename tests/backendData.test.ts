@@ -90,8 +90,11 @@ describe('owned background browser data', () => {
     const { call, api } = fixture(), initial = await call('profiles.list', {})
     await expect(call('profiles.patch', { id: 'incognito', patch: { name: 'Public' }, expected: initial.revisions })).rejects.toThrow('Private')
     await expect(call('profiles.set', { profiles: initial.profiles.map(value => value.id === 'incognito' ? { ...value, name: 'Public' } : value), expected: initial.revisions })).rejects.toThrow('Private')
-    await expect(call('saved.set', { profileId: 'incognito', kind: 'favorite', pages: [], expectedRevision: 0 })).rejects.toThrow('session-only')
-    expect(await call('history.append', { profileId: 'incognito', page: { url: 'https://forest.example', title: 'Forest', ts: 1 }, id: 'visit-1' })).toEqual({ recorded: false })
+    const saving = { profileId: 'incognito', kind: 'favorite', pages: [], expectedRevision: 0 }, visiting = { profileId: 'incognito', page: { url: 'https://forest.example', title: 'Forest', ts: 1 }, id: 'visit-1' }
+    // By Surfing's own page, and by a command, which Incognito refuses because its Agent switch is always off.
+    await expect(api.backend.call('data.saved.set', saving)).rejects.toThrow('session-only')
+    expect(await api.backend.call('data.history.append', visiting)).toEqual({ recorded: false })
+    for (const [id, input] of [['saved.set', saving], ['history.append', visiting]] as const) await expect(call(id, input), id).rejects.toThrow('may not use the “Incognito” profile')
     expect((await api.data.dataset('visits').query({})).rows).toEqual([])
     await expect(call('profiles.delete', { id: 'default', expected: initial.revisions })).rejects.toThrow('cannot be deleted')
   })

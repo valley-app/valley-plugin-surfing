@@ -23,8 +23,8 @@ export function profileFor(store: WebStore, id: string): WebProfile {
 }
 
 /**
- * Refuses a profile whose Agent switch is off, unless the person asks: its pages are not for an agent. A revision tells
- * of them too, in a preview nobody is asked about, and Valley does not say who wants it: it refuses everybody.
+ * Refuses a profile whose Agent switch is off, unless the person asks: its pages are not for an agent to read or change.
+ * A revision tells of them too, in a preview nobody is asked about, and Valley does not say who wants it: it refuses everybody.
  */
 function readableProfile(store: WebStore, id: string, context?: PluginViewCommandContext): void {
   const { name } = profileFor(store, id)
@@ -92,8 +92,8 @@ const clearHistory = command({
     const visits = await store.readHistory(profileId)
     return [visits.length, visits[0]?.id ?? null, visits[0]?.ts ?? null]
   },
-  run: async ({ store }, { profileId }) => {
-    profileFor(store, profileId)
+  run: async ({ store }, { profileId }, context) => {
+    readableProfile(store, profileId, context)
     await store.clearHistory(profileId)
     return { value: { profileId }, revert: null }
   }
@@ -126,8 +126,8 @@ const savePage = command({
     await store.ensureProfileLoaded(profileId)
     return store.isSaved(profileId, kind, url)
   },
-  run: async ({ store }, { profileId, kind, url, title = '' }) => {
-    profileFor(store, profileId)
+  run: async ({ store }, { profileId, kind, url, title = '' }, context) => {
+    readableProfile(store, profileId, context)
     await store.ensureProfileLoaded(profileId)
     if (kind === 'reading') await store.addToReadingList(profileId, { url, title, ts: Date.now() })
     else if (!store.isFavorite(profileId, url)) await store.toggleFavorite(profileId, { url, title, ts: Date.now() })
@@ -138,8 +138,8 @@ const savePage = command({
 const removePage = command({
   profiles: true,
   parse: pageInput,
-  run: async ({ store }, { profileId, kind, url }) => {
-    profileFor(store, profileId)
+  run: async ({ store }, { profileId, kind, url }, context) => {
+    readableProfile(store, profileId, context)
     await store.ensureProfileLoaded(profileId)
     await store.removeSaved(profileId, kind, url)
     return { value: { profileId, kind, url }, revert: null }
