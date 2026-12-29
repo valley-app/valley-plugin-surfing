@@ -191,7 +191,7 @@
   },
   "provides": [
     { "id": "web.activeContext", "kind": "state", "version": "1.0.0", "whileOpen": true },
-    { "id": "web.navigator", "kind": "service", "version": "1.0.0", "whileOpen": true },
+    { "id": "web.navigator", "kind": "service", "version": "1.0.0", "backend": { "methods": {}, "ui": { "open": "openWebsite" } } },
     { "id": "browser.automation", "kind": "service", "version": "1.0.0", "whileOpen": true },
     { "id": "workspace.surface", "kind": "extension", "version": "1.0.0", "whileOpen": true }
   ],
@@ -912,11 +912,17 @@
       "settings": { "export": "SettingsView" },
       "file": { "export": "FileView" },
       "websiteProperties": { "export": "WebsitePropertiesView" },
-      "profileProperties": { "export": "ProfilePropertiesView" }
+      "profileProperties": { "export": "ProfilePropertiesView" },
+      "block": { "export": "WebsiteBlockView" }
     },
     "state": ["realm", "dateFormat", "timeFormat", "workspace.openMainTabs"],
     "routes": {
       "page": { "view": "valley-app.surfing/page", "slot": "main_workspace", "state": { "$ref": "#/definitions/page" } },
+      "website": {
+        "view": "valley-app.surfing/page",
+        "slot": "main_workspace",
+        "state": { "type": "object", "properties": { "url": { "type": "string" } }, "required": ["url"], "additionalProperties": false }
+      },
       "file": { "view": "valley-app.surfing/file", "slot": "main_workspace", "state": { "$ref": "#/definitions/file" } },
       "panel": {
         "view": "valley-app.surfing/panel",
@@ -924,6 +930,19 @@
         "state": { "type": "object", "properties": { "profileId": { "type": "string" } }, "required": ["profileId"], "additionalProperties": false }
       }
     },
+    "links": [
+      { "id": "browse", "label": "Surfing", "labelKey": "manifest.name", "categories": ["website"], "route": "website", "state": { "url": { "from": "target.value" } } }
+    ],
+    "codeBlocks": [
+      {
+        "language": "surfing",
+        "view": "valley-app.surfing/block",
+        "examples": [
+          { "label": "Website", "source": "https://example.com" },
+          { "label": "Website with height", "source": "https://en.wikipedia.org/wiki/Zurich\nheight: 520" }
+        ]
+      }
+    ],
     "bookmarks": [
       { "id": "page", "slot": "main_workspace", "route": "page", "capture": "page", "description": "Selected item", "descriptionKey": "bookmark.item" },
       { "id": "file", "slot": "main_workspace", "route": "file", "capture": "file", "description": "Selected item", "descriptionKey": "bookmark.item" },

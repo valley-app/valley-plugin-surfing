@@ -202,8 +202,9 @@ export function registerSurfingSurfaces(owner: ValleyPluginApi, store: WebStore,
         if (!options?.background && instanceId !== state.path) await owner.workspace.openFile(state.path)
         return
       }
-      const profile = showProfile(String(state.profileId))
-      const { url, title } = profile.private ? {} : state
+      // A website link that woke Surfing (route `website`) names no profile.
+      const profile = showProfile(state.profileId === undefined ? store.getSnapshot().activeProfileId : String(state.profileId))
+      const { url, title } = state.profileId !== undefined && profile.private ? {} : state
       store.restoreTab(instanceId ?? SINGLE_TAB, { url: url === undefined ? '' : safeUrl(String(url)), title: typeof title === 'string' ? title : '', profileId: profile.id }, options?.background)
     },
     onHeader: (event, instanceId) => {

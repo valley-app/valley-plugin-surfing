@@ -56,6 +56,16 @@ export function openSession(services: Omit<Session, 'assertCurrent' | 'accept'>)
   }
 }
 
+/** The running plugin with its profiles loaded; refuses while there is none. */
+export async function runningSession(profiles = false): Promise<Session> {
+  const owner = session
+  if (!owner) throw changed()
+  owner.assertCurrent()
+  await owner.ready.catch((cause: unknown) => { if (profiles) throw Object.assign(refused('ACTION_UNAVAILABLE', cause instanceof Error ? cause.message : String(cause)), { cause }) })
+  owner.assertCurrent()
+  return owner
+}
+
 type Answered<O> = Awaited<O> extends { value: infer V; revert: unknown } ? V : Awaited<O>
 
 export interface CommandHandlers<I, O> {
@@ -69,14 +79,7 @@ export interface CommandHandlers<I, O> {
 
 /** One command's exports. Each parses its input, and none reaches a store that was replaced while it waited. */
 export function command<I, O>({ profiles = false, parse = (input) => input, revision, run, text }: CommandHandlers<I, O>) {
-  const open = async (): Promise<Session> => {
-    const owner = session
-    if (!owner) throw changed()
-    owner.assertCurrent()
-    await owner.ready.catch((cause: unknown) => { if (profiles) throw Object.assign(refused('ACTION_UNAVAILABLE', cause instanceof Error ? cause.message : String(cause)), { cause }) })
-    owner.assertCurrent()
-    return owner
-  }
+  const open = () => runningSession(profiles)
   return {
     run: async (input: unknown, context: PluginViewCommandContext): Promise<Awaited<O>> => {
       const owner = await open()

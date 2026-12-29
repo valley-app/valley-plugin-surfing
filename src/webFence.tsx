@@ -8,7 +8,7 @@
  *   ```
  */
 import { parseFenceParams, fenceInt } from '@valley/plugin-sdk/fenceParams'
-import type { ValleyPluginApi } from '@valley/plugin-sdk'
+import type { PluginCodeBlockViewProps, ValleyPluginApi } from '@valley/plugin-sdk'
 import { React, api } from './runtime'
 import { useWeb } from './hooks'
 import { partitionFor } from './profiles'
@@ -104,6 +104,13 @@ export function EmbeddedShortcut({ relPath }: { relPath: string }): React.ReactE
   return <WebFrame key={url} url={isWebUrl(url) ? url : ''} />
 }
 
+/** The declared `surfing` block: what Valley draws, and wakes Surfing for, until the renderer below is registered. */
+export function WebsiteBlockView({ code }: PluginCodeBlockViewProps): React.ReactElement {
+  const { url, height } = readWebFence(code)
+  return <WebFrame key={url} url={url} height={height} />
+}
+
+/** The same block registered by code, because only a registration takes `![[https://…]]` embeds. */
 export function registerWebFence(pluginApi: ValleyPluginApi): () => void {
   return pluginApi.markdown.registerCodeBlockRenderer(WEB_FENCE_LANGUAGE, (code, el) => {
     const { url, height } = readWebFence(code)

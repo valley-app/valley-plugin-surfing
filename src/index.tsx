@@ -7,12 +7,12 @@
  */
 import {
   BROWSER_AUTOMATION_V1,
-  WEB_NAVIGATOR_V1,
   type PluginFileViewProps,
   type PluginPageViewProps,
   type PluginPanelViewProps,
   type ValleyPluginApi,
-  type ValleyPluginModule
+  type ValleyPluginModule,
+  type WebNavigator
 } from '@valley/plugin-sdk'
 import { initRuntime } from './runtime'
 import { injectStyles } from './styles'
@@ -24,7 +24,7 @@ import { MhtmlFileView, HarFileView } from './ArchiveFileViews'
 import { Panel } from './Panel'
 import { initLocalization, uiText } from './localization'
 import { createWebFetcher } from './webFetch'
-import { openSession } from './session'
+import { openSession, runningSession } from './session'
 import { registerSurfingSurfaces, usePublishedFile, usePublishedPage, usePublishedPanel } from './surfaces'
 import { clearSurfingFileCommands } from './fileCommands'
 import { initializeSurfingIcons } from './profileIcons'
@@ -43,6 +43,14 @@ export { browserCommand, browserTabRevision, browserOpenTabRevision } from './ag
 export { fileViewInspectCommand, fileViewRevision, fileViewControlCommand } from './fileCommands'
 export { ProfilePropertiesView, WebsitePropertiesView } from './surfaces'
 export { Settings as SettingsView } from './Settings'
+export { WebsiteBlockView } from './webFence'
+
+/** `web.navigator` 1.0.0 `open`: another plugin shows a website, also while Surfing slept until now. */
+export async function openWebsite({ args: [{ url, title, newTab }] }: { args: Parameters<WebNavigator['open']> }): Promise<void> {
+  const { api, store } = await runningSession()
+  const instanceId = store.openTab(url)
+  api.workspace.openMainTab({ instanceId, title: title ?? (url.trim() || uiText('auto.6f23a36f0aa1')), newTab })
+}
 
 export function PanelView({ surfaceId }: PluginPanelViewProps) {
   usePublishedPanel(surfaceId)
@@ -80,16 +88,6 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
       return { status: 'opened' }
     }
   })
-  const offNavigator = api.interop.services.provide(WEB_NAVIGATOR_V1, {
-    open: ({ url, title, newTab }) => {
-      const instanceId = store.openTab(url)
-      api.workspace.openMainTab({
-        instanceId,
-        title: title ?? (url.trim() || uiText('auto.6f23a36f0aa1')),
-        newTab
-      })
-    }
-  })
   const offBrowserAutomation = api.interop.services.provide(BROWSER_AUTOMATION_V1, assistant)
   let disposal: Promise<void> | undefined
   let offNewTab: (() => void) | null = null
@@ -120,7 +118,6 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
     offNewTabSetting()
     offWebFence()
     offNewTab?.()
-    offNavigator()
     offLinkHandler()
     offBrowserAutomation()
     offSurfaces()
