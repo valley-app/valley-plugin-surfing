@@ -31,7 +31,13 @@ it('names a declared command behind each tool and each preset entry, and asks be
   for (const { id, entries } of config.guardPresets.presets) {
     expect(Object.keys(entries)).toEqual(['commands'])
     const commands = entries.commands as Record<string, { decision: string }>
-    expect(Object.keys(commands).sort(), id).toEqual([...writes, 'fetch', 'fetch-rendered'].sort())
     for (const write of writes) expect(commands[write].decision, `${id}: ${write}`).toBe(decision[id])
+    if (id !== 'read-only') expect(Object.keys(commands).sort(), id).toEqual([...writes, 'fetch', 'fetch-rendered'].sort())
   }
+})
+
+it('refuses every command that changes something in the Read-only preset', () => {
+  const { entries } = config.guardPresets.presets.find(({ id }) => id === 'read-only')!
+  const changes = COMMANDS.filter(({ sideEffect }) => sideEffect !== 'read').map(({ id }) => id)
+  expect(entries.commands).toEqual({ fetch: { decision: 'allow' }, ...Object.fromEntries(changes.map((id) => [id, { decision: 'deny' }])) })
 })

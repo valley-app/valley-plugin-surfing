@@ -6,20 +6,22 @@ import { command } from './session'
 type SurfingFileAction = { type: 'reload' | 'previous' | 'next' | 'save' } | { type: 'draft' | 'search' | 'select' | 'anchor'; value: string }
 interface SurfingFileController { snapshot(): Record<string, unknown>; run(action: SurfingFileAction, validate: () => Promise<void>): void | Promise<void> }
 interface Entry { target: MountedPluginView; controller: SurfingFileController; signature: string; revision: string; pending: boolean }
-type Target = Pick<MountedPluginView, 'mountId' | 'generation'>
+type Mount = Pick<MountedPluginView, 'mountId' | 'generation'>
+/** `path` is what the Guards are asked about (`files` in config.json), so it must be the file the view shows. */
+type Target = Mount & { path: string }
 interface FileInput { target: Target; expectedRevision?: string; action?: SurfingFileAction }
 
 const registry = (owner: ValleyPluginApi) => owner.runtime.getOrCreate('surfing.fileCommands', () => ({ entries: new Map<string, Entry>(), identity: crypto.randomUUID(), sequence: 0 }))
-const keyOf = (target: Target) => JSON.stringify([target.mountId, target.generation])
+const keyOf = (target: Mount) => JSON.stringify([target.mountId, target.generation])
 const refused = (code: string, message: string) => Object.assign(new Error(message), { code, outcome: 'not-applied' })
 
 function observe(owner: ValleyPluginApi, target: Target) {
   const state = registry(owner), entry = state.entries.get(keyOf(target))
-  if (!entry) throw refused('TARGET_REPLACED', 'The exact Surfing file view is unavailable.')
+  if (!entry || entry.target.filePath !== target.path) throw refused('TARGET_REPLACED', 'The exact Surfing file view is unavailable.')
   const view = entry.controller.snapshot(), signature = JSON.stringify(view)
   if (new TextEncoder().encode(signature).byteLength > 131072) throw refused('OUTPUT_TOO_LARGE', 'This complete Surfing file observation exceeds its response bound.')
   if (signature !== entry.signature) { entry.signature = signature; entry.revision = `${state.identity}:${++state.sequence}` }
-  return { entry, result: { target: { mountId: target.mountId, generation: target.generation }, filePath: entry.target.filePath, revision: entry.revision, view } }
+  return { entry, result: { target: { mountId: target.mountId, generation: target.generation, path: target.path }, filePath: entry.target.filePath, revision: entry.revision, view } }
 }
 
 export function useSurfingFileCommands(target: MountedPluginView | undefined, controller: SurfingFileController): void {

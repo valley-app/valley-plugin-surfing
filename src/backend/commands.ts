@@ -9,6 +9,13 @@ type Context = Pick<PluginBackendOperationContext, 'api' | 'cancellation'>
 
 const owner = (context: Context): Owner => createDataOwner(context.api, () => context.cancellation.throwIfAborted())
 const data = (method: keyof Owner) => async (input: unknown, context: Context): Promise<unknown> => owner(context)[method](input)
+/** A list of one profile's pages. Valley does not say who calls, so a profile whose Agent switch is off is refused to everybody. */
+const pages = (method: 'saved.list' | 'history.list') => async (input: unknown, context: Context): Promise<unknown> => {
+  const store = owner(context), id = (input as { profileId?: unknown } | null)?.profileId
+  const profile = (await store['profiles.list']({})).profiles.find((entry) => entry.id === id)
+  if (profile && !profile.assistant) throw Object.assign(new Error(`The agent may not use the “${profile.name}” profile`), { code: 'ACTION_UNAVAILABLE', outcome: 'not-applied', retryable: false })
+  return await store[method](input)
+}
 
 export const commandFetchUrl = async (input: unknown, context: Context): Promise<unknown> => fetchUrl(context.api, input, context.cancellation)
 export const commandProfilesList = data('profiles.list')
@@ -16,9 +23,12 @@ export const commandProfilesSet = data('profiles.set')
 export const commandProfilesCreate = data('profiles.create')
 export const commandProfilesPatch = data('profiles.patch')
 export const commandProfilesDelete = data('profiles.delete')
-export const commandSavedList = data('saved.list')
+export const commandSavedList = pages('saved.list')
 export const commandSavedSet = data('saved.set')
-export const commandHistoryList = data('history.list')
+export const commandHistoryList = pages('history.list')
+/** The same lists in a workflow the person built: its blocks read every profile, as before. */
+export const workflowSavedList = data('saved.list')
+export const workflowHistoryList = data('history.list')
 export const commandHistoryClear = data('history.clear')
 export const commandHistoryAppend = data('history.append')
 export const commandHistoryDelete = data('history.delete')

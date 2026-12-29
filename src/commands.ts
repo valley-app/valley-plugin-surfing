@@ -5,7 +5,7 @@ import type { TextDocumentRead } from '@valley/plugin-sdk/types'
 import type { WebStore } from './store'
 import { INCOGNITO_PROFILE_ID } from './profiles'
 import { formatFetchResult, htmlToMarkdown, type WebFetchInput } from './webFetch'
-import { command, digest, refused, type Session } from './session'
+import { byPerson, command, digest, refused, type Session } from './session'
 
 interface ClipInput {
   instanceId: string
@@ -60,7 +60,7 @@ export function createBrowserAutomationService(
       try { profileId = assistant ? store.assistantProfile(profile).id : store.getSnapshot().activeProfileId } catch (error) { return refusal(error) }
       if (store.entered(url).refusedAddress) return refusal(new Error(uiText('surfing.error.url')))
       const instanceId = store.openTab(url, profileId)
-      api.workspace.openMainTab({ instanceId, title: url.trim() || uiText('auto.6f23a36f0aa1'), newTab: true })
+      api.workspace.openMainTab({ instanceId, title: store.openingTitle(instanceId, url.trim()), newTab: true })
       const tab = store.getTab(instanceId)
       const opened = { instanceId, url: tab?.url ?? '', title: tab?.title }
       return { ok: true, data: assistant ? { ...opened, profileId, profile: store.getSnapshot().profiles.find((entry) => entry.id === profileId)?.name ?? profileId } : opened }
@@ -145,8 +145,10 @@ const open = command({
 })
 
 const list = command({
-  run: ({ store }) => ({
-    tabs: Object.entries(store.getSnapshot().tabs).map(([instanceId, tab]) => ({ instanceId, url: tab.url, title: tab.title, profileId: tab.profileId }))
+  run: ({ store }, _input: object, context) => ({
+    tabs: Object.entries(store.getSnapshot().tabs)
+      .filter(([, { profileId }]) => byPerson(context) || store.assistantMay(profileId) && !store.isPrivate(profileId))
+      .map(([instanceId, tab]) => ({ instanceId, url: tab.url, title: tab.title, profileId: tab.profileId }))
   }),
   text: ({ tabs }) => tabs.length ? tabs.map((tab) => `- ${tab.title || tab.url || 'New tab'} (${tab.instanceId}) — ${tab.url}`).join('\n') : 'No web tabs open.'
 })

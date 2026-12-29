@@ -25,8 +25,11 @@ describe('what works while Surfing sleeps', () => {
     expect(config.ui.routes.website).toMatchObject({ view: 'valley-app.surfing/page', slot: 'main_workspace', state: { required: ['url'] } })
     const { api, store } = wake()
     const surface = api.interop.extensions.providers(PLUGIN_SURFACE_V1).find(({ extension }) => extension.surface === 'main_workspace')!.extension as PluginSurfaceProvider
+    // Without an instance this names the one tab Valley opened without one, never a new tab: Valley has to give each link its own.
+    await surface.restore({ url: 'https://example.com/first' }, undefined, { route: 'website' })
     await surface.restore({ url: 'https://example.com/survey' }, 'opened', { route: 'website' })
     expect(store.getTab('opened')).toMatchObject({ url: 'https://example.com/survey', profileId: store.getSnapshot().activeProfileId })
+    expect(store.getTab('__single')).toMatchObject({ url: 'https://example.com/first' })
     await expect(Promise.resolve().then(() => surface.restore({ url: 'https://example.com', profileId: 'gone' }, 'other'))).rejects.toThrow()
   })
 

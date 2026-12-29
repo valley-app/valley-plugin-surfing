@@ -1,15 +1,15 @@
 import type { PluginBackendApi, PluginBackendOperationContext } from '@valley/plugin-sdk'
 import { registerWorkflowContribution, type WorkflowContributionContract, type WorkflowExecutionRequest, type WorkflowContributionRegistrationOptions } from '@valley/plugin-sdk/workflow'
 import { runtime } from '../../config.json'
-import { commandFetchUrl, commandHistoryList, commandProfilesList, commandSavedList } from './commands'
+import { commandFetchUrl, commandProfilesList, workflowHistoryList, workflowSavedList } from './commands'
 
 type Handler = (input: unknown, context: PluginBackendOperationContext) => unknown | Promise<unknown>
 type Binding = { constants?: Record<string, unknown>; inputProperty?: string; result?: string; wrap: boolean; effect: string }
 const blocks: Record<string, Binding & { handler: Handler }> = {
   'fetch.url': { handler: commandFetchUrl, wrap: true, effect: 'read' },
   'profiles.list': { handler: commandProfilesList, wrap: false, effect: 'read' },
-  'saved.list': { handler: commandSavedList, wrap: false, effect: 'read' },
-  'history.list': { handler: commandHistoryList, wrap: false, effect: 'read' }
+  'saved.list': { handler: workflowSavedList, wrap: false, effect: 'read' },
+  'history.list': { handler: workflowHistoryList, wrap: false, effect: 'read' }
 }
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 

@@ -66,6 +66,9 @@ export async function runningSession(profiles = false): Promise<Session> {
   return owner
 }
 
+/** Whether the person runs the command, and not an agent, the command line or another plugin. */
+export const byPerson = ({ caller }: PluginViewCommandContext): boolean => caller === 'palette' || caller === 'hotkey'
+
 type Answered<O> = Awaited<O> extends { value: infer V; revert: unknown } ? V : Awaited<O>
 
 export interface CommandHandlers<I, O> {

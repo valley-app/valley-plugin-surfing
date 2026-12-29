@@ -25,6 +25,7 @@ export interface DeclaredCommand {
   textMethod?: string
   recovery?: string
   idempotent?: boolean
+  files?: { argument: string; kind: string }[]
 }
 
 const definitions = config.definitions as unknown as Record<string, unknown>
@@ -50,6 +51,11 @@ const compiled = (key: string, schema: object) => {
 }
 export const inputOf = (id: string) => compiled(`in:${id}`, command(id).input?.schema ?? { type: 'object' })
 export const outputOf = (id: string) => compiled(`out:${id}`, command(id).outputSchema)
+
+/** The realm files Valley asks the Guards about before a call: what the command's `files` name in its input. */
+export const guardedFiles = (id: string, input: unknown): { kind: string; path: unknown }[] => (command(id).files ?? []).map(({ argument, kind }) => ({
+  kind, path: argument.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], input)
+}))
 
 /** Holds a command's answer to the schema `config.json` promises. */
 export function assertCommandOutput<T>(id: string, value: T): T {

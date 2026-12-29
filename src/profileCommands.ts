@@ -1,7 +1,8 @@
 /** The commands on browser profiles, their Timeline and their saved pages. */
+import type { PluginViewCommandContext } from '@valley/plugin-sdk'
 import type { WebStore } from './store'
 import { canDeleteProfile, INCOGNITO_PROFILE_ID, isIncognito, profileSettingsPatchSchema, type WebProfile } from './profiles'
-import { command, digest, refused } from './session'
+import { byPerson, command, digest, refused } from './session'
 import { uiText } from './localization'
 
 const required = (value: string, key: string): string => {
@@ -19,6 +20,12 @@ export function profileFor(store: WebStore, id: string): WebProfile {
   const profile = store.getSnapshot().profiles.find((item) => item.id === id)
   if (!profile) throw refused('TARGET_NOT_FOUND', uiText('surfing.error.profile'))
   return profile
+}
+
+/** Refuses a profile whose Agent switch is off, unless the person asks: its pages are not for an agent. */
+function readableProfile(store: WebStore, id: string, context: PluginViewCommandContext): void {
+  const { name } = profileFor(store, id)
+  if (!byPerson(context) && !store.assistantMay(id)) throw refused('ACTION_UNAVAILABLE', uiText('surfing.error.assistantOff', { p0: name }))
 }
 
 async function profileRevision(store: WebStore, profileId: string): Promise<string> {
@@ -102,7 +109,7 @@ const clearBrowserData = command({
 const readHistory = command({
   profiles: true,
   parse: profileInput,
-  run: ({ store }, { profileId }) => { profileFor(store, profileId); return store.readHistory(profileId) }
+  run: ({ store }, { profileId }, context) => { readableProfile(store, profileId, context); return store.readHistory(profileId) }
 })
 
 interface PageInput extends ProfileInput { kind: 'favorite' | 'reading'; url: string; title?: string }
@@ -139,7 +146,7 @@ const removePage = command({
 const listSavedPages = command({
   profiles: true,
   parse: ({ profileId, cursor, limit = 100 }: ProfileInput & { cursor?: string; limit?: number }) => ({ ...profileInput({ profileId }), cursor, limit }),
-  run: ({ api, store }, { profileId, cursor, limit }) => { profileFor(store, profileId); return api.data.dataset('saved_pages').query({ where: { profileId }, cursor, limit }) }
+  run: ({ api, store }, { profileId, cursor, limit }, context) => { readableProfile(store, profileId, context); return api.data.dataset('saved_pages').query({ where: { profileId }, cursor, limit }) }
 })
 
 export const listProfilesCommand = listProfiles.run

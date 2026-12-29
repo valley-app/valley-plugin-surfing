@@ -49,7 +49,7 @@ export { WebsiteBlockView } from './webFence'
 export async function openWebsite({ args: [{ url, title, newTab }] }: { args: Parameters<WebNavigator['open']> }): Promise<void> {
   const { api, store } = await runningSession()
   const instanceId = store.openTab(url)
-  api.workspace.openMainTab({ instanceId, title: title ?? (url.trim() || uiText('auto.6f23a36f0aa1')), newTab })
+  api.workspace.openMainTab({ instanceId, title: store.openingTitle(instanceId, title ?? url.trim()), newTab })
 }
 
 export function PanelView({ surfaceId }: PluginPanelViewProps) {
@@ -84,7 +84,7 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
     id: 'browse', label: api.ui.t('manifest.name'), version: '1.0.0', categories: ['website'],
     open: ({ value }, options) => {
       const instanceId = store.openTab(value)
-      api.workspace.openMainTab({ instanceId, title: value, ...(options?.newTab ? { newTab: true } : {}) })
+      api.workspace.openMainTab({ instanceId, title: store.openingTitle(instanceId, value), ...(options?.newTab ? { newTab: true } : {}) })
       return { status: 'opened' }
     }
   })

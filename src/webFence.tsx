@@ -66,7 +66,7 @@ function WebFrame({ url, height }: { url: string; height?: number }): React.Reac
   const open = (): void => {
     if (!store) return
     const instanceId = store.openTab(url)
-    api.workspace.openMainTab({ instanceId, title: url, newTab: true })
+    api.workspace.openMainTab({ instanceId, title: store.openingTitle(instanceId, url), newTab: true })
   }
   const reload = (): void => {
     const guestId = guest.current

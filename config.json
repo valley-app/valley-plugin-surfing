@@ -255,7 +255,7 @@
         "id": "read-only",
         "label": "Read-only",
         "version": 3,
-        "description": "The assistant can read and screenshot pages and fetch URLs in the background, but never navigate, click, type or open tabs.",
+        "description": "The assistant can read and screenshot pages and fetch URLs in the background, but never navigate, click, type, open tabs or change profiles, lists or files.",
         "descriptionKey": "surfing.guard.read-only",
         "entries": {
           "commands": {
@@ -272,7 +272,29 @@
             "browser-scroll": { "decision": "deny" },
             "browser-press-key": { "decision": "deny" },
             "fetch": { "decision": "allow" },
-            "fetch-rendered": { "decision": "deny" }
+            "fetch-rendered": { "decision": "deny" },
+            "patch-profile-settings": { "decision": "deny" },
+            "create-profile": { "decision": "deny" },
+            "delete-profile": { "decision": "deny" },
+            "clear-history": { "decision": "deny" },
+            "clear-browser-data": { "decision": "deny" },
+            "save-page": { "decision": "deny" },
+            "remove-page": { "decision": "deny" },
+            "open": { "decision": "deny" },
+            "switch": { "decision": "deny" },
+            "close": { "decision": "deny" },
+            "clip": { "decision": "deny" },
+            "file-view-control": { "decision": "deny" },
+            "file-view-save": { "decision": "deny" },
+            "profiles.set": { "decision": "deny" },
+            "profiles.create": { "decision": "deny" },
+            "profiles.patch": { "decision": "deny" },
+            "profiles.delete": { "decision": "deny" },
+            "saved.set": { "decision": "deny" },
+            "history.clear": { "decision": "deny" },
+            "history.append": { "decision": "deny" },
+            "history.delete": { "decision": "deny" },
+            "history.retitle": { "decision": "deny" }
           }
         }
       }
@@ -894,8 +916,12 @@
     },
     "fileTarget": {
       "type": "object",
-      "properties": { "mountId": { "type": "string", "maxLength": 256 }, "generation": { "type": "integer", "minimum": 0 } },
-      "required": ["mountId", "generation"],
+      "properties": {
+        "mountId": { "type": "string", "maxLength": 256 },
+        "generation": { "type": "integer", "minimum": 0 },
+        "path": { "type": "string", "minLength": 1, "maxLength": 32768 }
+      },
+      "required": ["mountId", "generation", "path"],
       "additionalProperties": false
     },
     "fileQueued": {
@@ -1525,7 +1551,8 @@
         "idempotent": true,
         "limits": { "requestBytes": 131072, "responseBytes": 131072 },
         "labelKey": "surfing.command.file-view-inspect",
-        "description": "Read what one mounted .url, .mhtml or .har view shows, with the revision its control and save commands need."
+        "files": [{ "argument": "target.path", "kind": "read" }],
+        "description": "Read what one mounted .url, .mhtml or .har view shows, with the revision its control and save commands need. The target names the view and the path of the file in it."
       },
       {
         "id": "file-view-control",
@@ -1588,6 +1615,7 @@
         "limits": { "requestBytes": 131072, "responseBytes": 131072 },
         "revisionMethod": "fileViewRevision",
         "labelKey": "surfing.command.file-view-control",
+        "files": [{ "argument": "target.path", "kind": "read" }],
         "description": "Reload one mounted .url, .mhtml or .har view, change its draft or search, turn its page or select an entry. It saves no file."
       },
       {
@@ -1621,6 +1649,7 @@
         "limits": { "requestBytes": 131072, "responseBytes": 131072 },
         "revisionMethod": "fileViewRevision",
         "labelKey": "surfing.command.file-view-save",
+        "files": [{ "argument": "target.path", "kind": "write" }],
         "description": "Save the draft address of one mounted .url view to its file."
       },
       {
@@ -2206,7 +2235,7 @@
       {
         "id": "saved.list",
         "label": "Surfing: List favorites or the reading list",
-        "description": "Read a profile favorite or reading list in its saved order with its revision.",
+        "description": "Read a profile favorite or reading list in its saved order with its revision. Refused for a profile whose Agent switch is off.",
         "sideEffect": "read",
         "paletteSafe": false,
         "input": {
@@ -2249,7 +2278,7 @@
       {
         "id": "history.list",
         "label": "Surfing: List a profile’s timeline",
-        "description": "Read browser history newest first with its observed revision. Private profile history is always empty.",
+        "description": "Read browser history newest first with its observed revision. Private profile history is always empty. Refused for a profile whose Agent switch is off.",
         "sideEffect": "read",
         "paletteSafe": false,
         "input": {

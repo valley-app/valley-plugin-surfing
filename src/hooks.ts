@@ -1,7 +1,7 @@
 import { React, api } from './runtime'
 import { getStore, type WebSnapshot, type WebStore } from './store'
 import { DEFAULT_PROFILE_ID, DEFAULT_SETTINGS, reconcileProfiles } from './profiles'
-import { WEB_ACTIVE_CONTEXT_V1, type ActiveWebContext } from '@valley/plugin-sdk'
+import { activeWebContext, onActiveWebContext, type ActiveWebContext } from './webContext'
 
 const EMPTY: WebSnapshot = {
   tabs: {},
@@ -28,19 +28,11 @@ export function useWeb(): { store: WebStore | null; snap: WebSnapshot } {
   return { store, snap }
 }
 
-function getActiveWeb(): ActiveWebContext | null {
-  return api.interop.state.get(WEB_ACTIVE_CONTEXT_V1)
-}
-function subscribeActiveWeb(cb: () => void): () => void {
-  return api.interop.state.subscribe(WEB_ACTIVE_CONTEXT_V1, cb)
-}
-
-/** Subscribe to the currently-focused web page (published under the `surfing.active`
- *  shared-context key by the active `surfing.page`). Used by the sidebar to add the
- *  current page to the reading list. The published value is replaced only on
- *  change, so it's snapshot-stable. */
+/** Subscribe to the currently-focused web page (set by the active `surfing.page`, see `webContext.ts`).
+ *  Used by the sidebar to add the current page to the reading list. The value is
+ *  replaced only on change, so it's snapshot-stable. */
 export function useActiveWebContext(): ActiveWebContext | null {
-  return React.useSyncExternalStore(subscribeActiveWeb, getActiveWeb, getActiveWeb)
+  return React.useSyncExternalStore(onActiveWebContext, activeWebContext, activeWebContext)
 }
 
 const hostDateFormat = (): string => api.getState().dateFormat

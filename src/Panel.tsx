@@ -776,7 +776,8 @@ export const Panel: FC = () => {
       store.navigate(activeWeb.instanceId, page.url)
       return
     }
-    api.workspace.openMainTab({ instanceId: store.openTab(page.url), title: page.title || page.url })
+    const instanceId = store.openTab(page.url)
+    api.workspace.openMainTab({ instanceId, title: store.openingTitle(instanceId, page.title || page.url) })
   }
 
   const addCurrentToFavorites = (): void => {

@@ -241,7 +241,7 @@
   "surfing.activity.error.render": "No se pudo cargar la página",
   "surfing.guard.recommended": "Leer páginas, capturas y obtener URL en segundo plano no requiere confirmación; navegar, hacer clic, escribir, abrir pestañas y obtener en una pestaña visible se confirman antes.",
   "surfing.guard.allow-browsing": "Deja que el asistente navegue por su cuenta: navegar, hacer clic, escribir, abrir pestañas y obtener URL sin confirmar cada paso.",
-  "surfing.guard.read-only": "El asistente puede leer y capturar páginas y obtener URL en segundo plano, pero nunca navegar, hacer clic, escribir ni abrir pestañas.",
+  "surfing.guard.read-only": "El asistente puede leer y capturar páginas y obtener URL en segundo plano, pero nunca navegar, hacer clic, escribir, abrir pestañas ni cambiar perfiles, listas o archivos.",
   "surfing.profile.addDescription": "Asigne un nombre al nuevo perfil. Tendrá sus propias cookies, inicios de sesión y línea de tiempo.",
   "surfing.profile.deleteDescription": "Elimina este perfil, sus sesiones en sitios web, historial de navegación, favoritos y lista de lectura.",
   "surfing.profile.deleteLast": "Crea otro perfil antes de eliminar este.",

@@ -792,7 +792,7 @@ export class WebStore {
   }
 
   /** A private profile (Incognito included) never records browsing history and runs in memory. */
-  private isPrivate(id: string): boolean {
+  isPrivate(id: string): boolean {
     return this.profileById(id)?.private === true
   }
 
@@ -1163,7 +1163,7 @@ export class WebStore {
     }
     const id = this.openTab(url, profile.id)
     this.agentTabId = id
-    this.api.workspace.openMainTab({ instanceId: id, title: hostOf(url), newTab: true })
+    this.api.workspace.openMainTab({ instanceId: id, title: this.openingTitle(id, hostOf(url)), newTab: true })
     return id
   }
 
@@ -1191,7 +1191,7 @@ export class WebStore {
   openUrl(url: string, title = ''): string {
     const id = this.openTab(url)
     try {
-      this.api.workspace.openMainTab({ instanceId: id, title: title || url || 'New tab', newTab: true })
+      this.api.workspace.openMainTab({ instanceId: id, title: this.openingTitle(id, title || url), newTab: true })
     } catch {
       /* host not ready */
     }
@@ -1607,11 +1607,15 @@ export class WebStore {
     }
   }
 
+  /** The title a tab is handed to Valley with. Valley saves it to disk: a private tab only ever has a fixed label. */
+  openingTitle(id: string, title: string): string {
+    return this.isPrivate(this.snap.tabs[id]?.profileId ?? this.snap.activeProfileId) ? uiText('surfing.private.tabTitle') : title || uiText('auto.6f23a36f0aa1')
+  }
+
   private updateWorkspaceTabTitle(id: string): void {
     const t = this.snap.tabs[id]
     if (!t) return
-    // Valley saves workspace tab titles to disk: a private tab only ever reports a fixed label.
-    const label = this.isPrivate(t.profileId) ? uiText('surfing.private.tabTitle') : t.title || hostOf(t.url) || 'New tab'
+    const label = this.openingTitle(id, t.title || hostOf(t.url))
     try {
       if (id === '__single') this.api.workspace.setMainTabTitle(label)
       else this.api.workspace.setMainTabTitle(label, id)

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MountedPluginView, PluginViewCommandContext } from '@valley/plugin-sdk'
-import { assertCommandOutput, command, createMockValleyApi, inputOf, NS, revisionOf, runCommand } from './mock'
+import { assertCommandOutput, command, createMockValleyApi, guardedFiles, inputOf, NS, revisionOf, runCommand } from './mock'
 import { register } from '../src/index'
 import { UrlFileView } from '../src/UrlFileView'
 import { HarFileView, MhtmlFileView } from '../src/ArchiveFileViews'
@@ -10,6 +10,7 @@ import { HarFileView, MhtmlFileView } from '../src/ArchiveFileViews'
 const disposals: Array<() => Promise<void>> = []
 afterEach(async () => { cleanup(); for (const dispose of disposals.splice(0).reverse()) await dispose(); vi.restoreAllMocks() })
 const targetFor = (path: string, mountId = 'surfing-file'): MountedPluginView => ({ mountId, generation: 1, area: 'main', paneId: 'pane', tabId: mountId, filePath: path, pluginId: NS })
+const named = ({ mountId, generation, filePath }: MountedPluginView) => ({ mountId, generation, path: filePath })
 type Observation = { revision: string; view: Record<string, unknown> }
 function setup(files: Record<string, string>, path: string) {
   const mock = createMockValleyApi({ files }), target = targetFor(path)
@@ -18,12 +19,12 @@ function setup(files: Record<string, string>, path: string) {
   vi.mocked(mock.api.backend.callOperation).mockImplementation(async (method, input) => { if (method !== 'archive.readChunk') throw new Error('Unexpected archive operation'); const bytes = new TextEncoder().encode(files[(input as { relPath: string }).relPath]); return { base64: Buffer.from(bytes).toString('base64'), nextOffset: bytes.length, done: true, size: bytes.length, mtimeMs: 1 } as never })
   const accepted = (id: string, input: unknown) => { expect(inputOf(id)(input), `${id}: ${JSON.stringify(inputOf(id).errors)}`).toBe(true); return input }
   const inspect = async (exact = target): Promise<Observation> => {
-    const input = accepted('file-view-inspect', { target: { mountId: exact.mountId, generation: exact.generation } })
+    const input = accepted('file-view-inspect', { target: named(exact) })
     return assertCommandOutput('file-view-inspect', await runCommand('file-view-inspect', input)) as Observation
   }
   const invoke = async (action: unknown, route = 'control', context: Partial<PluginViewCommandContext> = {}, expectedRevision?: string) => {
     const current = await inspect(), id = `file-view-${route}`
-    const input = accepted(id, { target: { mountId: target.mountId, generation: 1 }, expectedRevision: expectedRevision ?? current.revision, action })
+    const input = accepted(id, { target: named(target), expectedRevision: expectedRevision ?? current.revision, action })
     let failure: unknown
     await act(async () => { try { assertCommandOutput(id, (await runCommand(id, input, context) as { value: unknown }).value) } catch (cause) { failure = cause } })
     if (failure) throw failure
@@ -81,10 +82,11 @@ describe('exact Surfing file owners', () => {
   })
 
   it('declares strict schemas and rejects cross-effect routes or unknown target fields', () => {
-    const accepts = inputOf('file-view-control'), input = { target: { mountId: 'surfing-file', generation: 1 }, expectedRevision: 'r' }
+    const accepts = inputOf('file-view-control'), input = { target: { mountId: 'surfing-file', generation: 1, path: 'capture.har' }, expectedRevision: 'r' }
     expect(accepts({ ...input, action: { type: 'next' } })).toBe(true)
     for (const action of [{ type: 'save' }, { type: 'search', value: 1 }, { type: 'next', extra: true }]) expect(accepts({ ...input, action }), action.type).toBe(false)
-    expect(accepts({ ...input, target: { ...input.target, path: 'capture.har' }, action: { type: 'next' } })).toBe(false)
+    expect(accepts({ ...input, target: { ...input.target, tabId: 'surfing-file' }, action: { type: 'next' } })).toBe(false)
+    expect(accepts({ ...input, target: { mountId: 'surfing-file', generation: 1 }, action: { type: 'next' } })).toBe(false)
     expect(inputOf('file-view-save')({ ...input, action: { type: 'next' } })).toBe(false)
     expect(command('file-view-save')).toMatchObject({ recovery: 'non-replayable', idempotent: false })
   })
@@ -92,9 +94,34 @@ describe('exact Surfing file owners', () => {
   it('names the view it would change in its revision, which moves with the view', async () => {
     const path = 'Links/Website.url', fixture = setup({ [path]: '[InternetShortcut]\nURL=https://example.test\n' }, path)
     render(<UrlFileView surfaceId="file" relPath={path} mountedView={fixture.target} />); await waitFor(async () => expect((await fixture.inspect()).view.loading).toBe(false))
-    const input = { target: { mountId: fixture.target.mountId, generation: 1 } }, before = await revisionOf('file-view-control', input)
+    const input = { target: named(fixture.target) }, before = await revisionOf('file-view-control', input)
     expect(await revisionOf('file-view-save', input)).toEqual(before)
     await fixture.invoke({ type: 'draft', value: 'https://moved.test' })
     expect(await revisionOf('file-view-control', input)).not.toEqual(before)
+  })
+
+  it('names its file to the Guards, which refuse a closed folder before anything is read or changed', async () => {
+    const path = 'Closed/Website.url', original = '[InternetShortcut]\nURL=https://example.test\n', fixture = setup({ [path]: original }, path)
+    render(<UrlFileView surfaceId="file" relPath={path} mountedView={fixture.target} />); await waitFor(async () => expect((await fixture.inspect()).view.loading).toBe(false))
+    /** Valley's order: the Guards see the named files first, and a denied one ends the call. */
+    const guarded = async (id: string, input: unknown): Promise<unknown> => {
+      if (guardedFiles(id, input).some((file) => String(file.path).startsWith('Closed/'))) throw Object.assign(new Error('Denied'), { code: 'PERMISSION_DENIED', outcome: 'not-applied' })
+      return await runCommand(id, input)
+    }
+    const { revision } = await fixture.inspect()
+    const calls: [string, Record<string, unknown>, string][] = [
+      ['file-view-inspect', {}, 'read'],
+      ['file-view-control', { expectedRevision: revision, action: { type: 'draft', value: 'https://denied.test' } }, 'read'],
+      ['file-view-save', { expectedRevision: revision, action: { type: 'save' } }, 'write']
+    ]
+    for (const [id, rest, kind] of calls) {
+      expect(guardedFiles(id, { target: named(fixture.target), ...rest }), id).toEqual([{ kind, path }])
+      await expect(guarded(id, { target: named(fixture.target), ...rest }), id).rejects.toMatchObject({ code: 'PERMISSION_DENIED', outcome: 'not-applied' })
+      // Another file's name gets past the Guards, and must not reach this view.
+      const other = { target: { ...named(fixture.target), path: 'Open/Website.url' }, ...rest }
+      await expect(guarded(id, other), id).rejects.toMatchObject({ code: 'TARGET_REPLACED', outcome: 'not-applied' })
+      if (kind !== 'read' || id !== 'file-view-inspect') await expect(revisionOf(id, other), id).rejects.toMatchObject({ code: 'TARGET_REPLACED' })
+    }
+    expect((await fixture.inspect()).view.draft).toBe('https://example.test'); expect(await fixture.mock.api.realm.readFile(path)).toBe(original)
   })
 })

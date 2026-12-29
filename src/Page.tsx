@@ -30,11 +30,13 @@ export const Page: FC<{ instanceId?: string }> = ({ instanceId }) => {
 
   // Publish this tab as the active website while it's mounted (only the active tab
   // per pane mounts) so the SideNotes panel can attach notes to the page. Clear on
-  // unmount (switched to a file/other tab) — `clearWebContext` is order-safe.
+  // unmount (switched to a file/other tab) — `clearWebContext` is order-safe. A
+  // private page is shown to nobody else.
+  const isPrivate = store?.isPrivate(profileId) ?? false
   React.useEffect(() => {
-    publishWebContext({ instanceId: id, url, title })
+    publishWebContext({ instanceId: id, url, title }, isPrivate)
     return () => clearWebContext(id)
-  }, [id, url, title])
+  }, [id, url, title, isPrivate])
 
   return (
     <div className="web-page">
