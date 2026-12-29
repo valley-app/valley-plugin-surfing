@@ -22,6 +22,7 @@ export interface DeclaredCommand {
   run: { kind: 'view' | 'backend'; handler: string; request?: { constants?: Record<string, unknown> } }
   revisionMethod?: string
   previewMethod?: string
+  textMethod?: string
   recovery?: string
   idempotent?: boolean
 }
@@ -59,10 +60,11 @@ export function assertCommandOutput<T>(id: string, value: T): T {
 
 const exported = plugin as unknown as Record<string, Handler>
 const localId = (id: string): string => id.slice(id.lastIndexOf(':') + 1)
-/** Surfing's UI module, in which each command's answer is held to its schema. */
+/** Surfing's UI module, in which each command's answer is held to its schema and put into words as Valley asks: from the value alone. */
 const checked = Object.fromEntries(COMMANDS.filter(({ run }) => run.kind === 'view').map(({ run }) => [run.handler, async (input: unknown, context: PluginViewCommandContext) => {
-  const result = await exported[run.handler](input, context), id = localId(context.commandId)
-  assertCommandOutput(id, command(id).sideEffect === 'write' ? (result as { value: unknown }).value : result)
+  const result = await exported[run.handler](input, context), id = localId(context.commandId), { sideEffect, textMethod } = command(id)
+  const value = assertCommandOutput(id, sideEffect === 'write' ? (result as { value: unknown }).value : result)
+  if (textMethod) expect(await exported[textMethod](JSON.parse(JSON.stringify(value))), `${id}: ${textMethod}`).toMatch(/^(?!.*(undefined|\[object )).+/s)
   return result
 }]))
 const published = config.ui.published.map(({ id, schema }) => ({ id, scope: 'surface' as const, schema: written(schema) as InteropValueSchema }))

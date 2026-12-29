@@ -452,6 +452,10 @@ describe('web plugin', () => {
       const { instanceId } = result.value as { instanceId: string }
       expect(await mock.api.commands.executeOwn('switch', { instanceId })).toEqual({ ok: true, value: { instanceId } })
       expect(mock.api.workspace.openMainTab).toHaveBeenLastCalledWith({ instanceId })
+      const tabs = async () => (await mock.api.commands.executeOwn('list', {}) as unknown as { value: { tabs: { instanceId: string }[] } }).value.tabs.map((tab) => tab.instanceId)
+      expect(await tabs()).toContain(instanceId)
+      expect(await mock.api.commands.executeOwn('close', { instanceId })).toEqual({ ok: true, value: { instanceId } })
+      expect(mock.api.workspace.closeMainTab).toHaveBeenCalledTimes(closed + 1)
     } finally { dispose() }
   })
 

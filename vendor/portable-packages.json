@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": {
-    "commit": "541211874bb9b4b74069903012e6802461005631",
+    "commit": "f60a1c90a8af6860b7ae92c61d90deb8b6881308",
     "clean": true
   },
   "packages": [
@@ -13,9 +13,9 @@
     },
     {
       "name": "@valley/plugin-tools",
-      "version": "7.3.0",
-      "file": "valley-plugin-tools-7.3.0.tgz",
-      "sha256": "73f34cf34245914df35f0b22e390d6e8c2a2be74ab503d742f51a65f5a49cfba"
+      "version": "7.4.2",
+      "file": "valley-plugin-tools-7.4.2.tgz",
+      "sha256": "a57b38a0cfeba084199b5fe99772f8bb374e634e8d175253b8a2de47c1b1130f"
     },
     {
       "name": "@valley/plugin-testkit",

@@ -112,7 +112,7 @@ Web audio uses Valley’s shared media coordinator while its tab or URL file is 
 
 Open `.url` Internet shortcuts to view their saved HTTP(S) website. Edit the address and choose **Save URL** (or press Enter) to update the shortcut while preserving its other fields and line endings. **Reload file** discards the address draft and reads the latest file. Conflicting external edits are never overwritten.
 
-Show a website inside a note with a `surfing` code block whose body is the address, or embed the address directly as `![[https://example.com]]`. Both draw the plain website in the active profile, load it once it scrolls into view and offer **Open in tab**. An optional `height: 520` line in the code block sets the height (120 to 2000 px, default 420). There are no site-specific players or providers.
+Show a website inside a note with a `surfing` code block whose body is the address, or embed the address directly as `![[https://example.com]]`. Both draw the plain website in the active profile, load it once it scrolls into view and offer **Open in tab**. After a start of Valley, the direct embed is a plain link until Surfing has loaded, for example because you opened its sidebar or a website tab; the code block loads Surfing itself. An optional `height: 520` line in the code block sets the height (120 to 2000 px, default 420). There are no site-specific players or providers.
 
 ```surfing
 https://example.com

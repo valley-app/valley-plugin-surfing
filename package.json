@@ -27,7 +27,7 @@
     "@types/turndown": "^5.0.6",
     "@valley/plugin-sdk": "file:vendor/valley-plugin-sdk-9.3.0.tgz",
     "@valley/plugin-testkit": "file:vendor/valley-plugin-testkit-9.3.0.tgz",
-    "@valley/plugin-tools": "file:vendor/valley-plugin-tools-7.3.0.tgz",
+    "@valley/plugin-tools": "file:vendor/valley-plugin-tools-7.4.2.tgz",
     "ajv": "8.20.0",
     "jsdom": "24.1.3",
     "react": "18.3.1",

@@ -127,6 +127,8 @@ describe('Surfing URL fetcher', () => {
     const page = await fetcher.fetchRendered({ url: 'https://forest.example/app' })
     expect(openAgentTab).toHaveBeenCalledWith('https://forest.example/app')
     expect(page).toMatchObject({ mode: 'rendered', status: null, instanceId: 'web-agent', title: 'Forest field notes' })
+    expect(command('fetch-rendered')).toMatchObject({ textMethod: 'fetchText' })
+    expect(fetchText(JSON.parse(JSON.stringify(page)))).toMatch(/^Fetched https:\/\/forest\.example\/app — "Forest field notes"/)
     expect(mock.api.backend.callOperation).not.toHaveBeenCalled()
     expect(store.getSnapshot().agentActivity[0]).toMatchObject({ mode: 'rendered', state: 'done', instanceId: 'web-agent' })
   })

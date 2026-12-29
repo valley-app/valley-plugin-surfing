@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PluginBackendOperationContext } from '@valley/plugin-sdk'
+import type { PluginBackendApi } from '@valley/plugin-sdk'
+import * as backend from '../src/backend'
 import { createDataOwner, type ProfilesSnapshot, type PagesSnapshot, type SavedSnapshot } from '../src/backend/data'
-import * as commands from '../src/backend/commands'
-import { assertCommandOutput, command, createMockValleyApi, inputOf } from './mock'
+import { startHostBackend } from './hostCalls'
+import { assertCommandOutput, COMMANDS, createMockValleyApi, inputOf } from './mock'
 
-type Export = (input: unknown, context: PluginBackendOperationContext) => Promise<unknown>
-const exported = commands as unknown as Record<string, Export>
-
-/** The commands' exports, called as Valley calls them: with the API of the call, which is all they have. */
+/** The backend started on a mock API, its commands called as Valley calls them: with the API of the call, which is all they have. */
 function fixture() {
   const mock = createMockValleyApi()
   const emit = vi.fn(), controller = new AbortController()
-  const context = { api: { data: mock.api.data, rpc: { emit } }, cancellation: controller.signal } as unknown as PluginBackendOperationContext
-  const call = async <T = ProfilesSnapshot>(id: string, input: unknown): Promise<T> => assertCommandOutput(id, await exported[command(id).run.handler](input, context)) as T
-  const revision = (id: string, input: unknown): Promise<unknown> => exported[command(id).revisionMethod!]({ input }, context)
+  const network = { fetch: vi.fn(async () => ({ status: 200, headers: { 'content-type': 'text/plain' }, bodyBase64: btoa('Moss') })), cancel: async () => true }
+  const { run, revision: observed } = startHostBackend(backend, COMMANDS, { ...mock.api, services: { emit: () => {} }, rpc: { emit: () => {} } } as unknown as PluginBackendApi)
+  const context = { data: mock.api.data, network, rpc: { emit } } as unknown as PluginBackendApi
+  const call = async <T = ProfilesSnapshot>(id: string, input: unknown): Promise<T> => assertCommandOutput(id, await run(id, input, context, controller.signal)) as T
+  const revision = (id: string, input: unknown): Promise<unknown> => observed(id, input, context)
   return { ...mock, call, revision, controller, emit }
 }
 
@@ -40,6 +40,11 @@ describe('owned background browser data', () => {
     await call('profiles.patch', writes['profiles.patch'])
     const after = await read()
     for (const id of Object.keys(writes)) expect(after[id], id).not.toEqual(before[id])
+  })
+
+  it('fetches a page for the command that asks, through the API of that call', async () => {
+    const { call } = fixture()
+    expect(await call('fetch.url', { url: 'https://forest.example/moss' })).toEqual({ url: 'https://forest.example/moss', status: 200, contentType: 'text/plain', bytes: 4, bodyBase64: btoa('Moss') })
   })
 
   it('validates all ten real operation results and shares UI persistence', async () => {
