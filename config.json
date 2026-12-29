@@ -187,7 +187,7 @@
     "storage": { "realm": true, "metadata": ["plugins/data/valley-app.surfing", "assets/icons/surfing-icon"] },
     "largeData": true,
     "cache": { "namespaces": [{ "id": "fetch", "maxBytes": 8388608 }] },
-    "realm": { "read": "all", "write": "all", "index": true }
+    "realm": { "read": "all", "write": "all", "index": false }
   },
   "provides": [
     { "id": "web.activeContext", "kind": "state", "version": "1.0.0", "whileOpen": true },
