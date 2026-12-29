@@ -2,7 +2,7 @@
 
 ## 3.0.0
 
-- Surfing's id is now `valley-app.surfing`. Valley moves profiles, Favorites, the Reading list, the Timeline, settings, bookmarks and open tabs over; cookies and logins stay where they are. `valley surfing …` works as before.
+- Surfing's id is now `valley-app.surfing`. A realm that has Surfing 2 needs Valley's tool for new plugin ids once (`tooling/realm/move-plugin-ids.mjs`): it moves profiles, Favorites, the Reading list, the Timeline, settings, bookmarks and open tabs; cookies and logins stay where they are. Until then version 3 stays switched off and the old data is left as it is. `valley surfing …` works as before.
 - Needs Valley with plugin SDK 9.3.
 - **Back and Forward.** Valley's own Back and Forward go through the pages of the open website first, then to what the tab showed before. The mouse's Back and Forward buttons do the same.
 - **Header.** The address field, Reload and the profile switch are in Valley's bar above the page. A profile without an icon shows a person there instead of its first letter.
